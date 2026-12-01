@@ -1,0 +1,494 @@
+<title>Lantern Cove</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500;1,600&family=Pixelify+Sans:wght@500;600&display=swap">
+<style>
+  /* Layout: one full-width pixel-art scene in a dark sepia frame; invisible hotspots sit on top, a canvas layer animates the small details. */
+  :root {
+    --ground: #17110d;
+    --ink: #f3e6d2;
+    --ink-soft: #b9a68c;
+    --glow: #f7c98a;
+    --card: rgba(34, 25, 19, 0.94);
+    --card-edge: #8a6a47;
+    --font-display: "Pixelify Sans", "Courier New", monospace;
+    --font-poem: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+    color-scheme: dark;
+  }
+  html, body { background: var(--ground); }
+  body {
+    color: var(--ink);
+    min-height: 100%;
+    padding-block: 14px 18px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .frame {
+    width: min(100%, calc((100vh - 96px) * 1.7769));
+    min-width: 0;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  header {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  h1 {
+    margin: 0;
+    font: 600 20px/1.2 var(--font-display);
+    letter-spacing: 0.06em;
+    color: var(--glow);
+  }
+  .hint {
+    margin: 0;
+    font: italic 500 16px/1.3 var(--font-poem);
+    color: var(--ink-soft);
+  }
+
+  .stage {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    aspect-ratio: 1672 / 941;
+    max-width: 100%;
+    background: #2a2018;
+    border: 3px solid #3a2b20;
+    box-shadow: 0 0 0 3px #0d0907, 0 18px 50px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+  }
+  .stage img, .stage canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; max-width: none;
+  }
+  .stage canvas { pointer-events: none; }
+
+  .spot {
+    position: absolute;
+    background: transparent;
+    border: 0; padding: 0; margin: 0;
+    cursor: help;
+    border-radius: 6px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .spot:focus { outline: none; }
+  .spot:focus-visible { outline: 2px dotted rgba(255, 224, 170, 0.8); outline-offset: 2px; }
+  .pin {
+    position: absolute;
+    left: var(--px, 50%); top: var(--py, 50%);
+    width: 12px; height: 12px;
+    margin: -6px 0 0 -6px;
+    background: var(--glow);
+    border: 2px solid #3b2a1b;
+    border-radius: 50%;
+    box-shadow: 0 0 10px rgba(255, 210, 140, 0.9);
+    animation: pin 2.4s ease-in-out infinite;
+    transition: opacity .2s;
+  }
+  .spot:hover .pin, .spot:focus-visible .pin, .spot.on .pin { opacity: 0; animation: none; }
+  @keyframes pin {
+    0%, 100% { transform: scale(1); opacity: .95; }
+    50% { transform: scale(1.5); opacity: .55; }
+  }
+
+  .tip {
+    position: absolute;
+    z-index: 5;
+    width: min(300px, 72%);
+    padding: 12px 16px 14px;
+    background: var(--card);
+    color: var(--ink);
+    border: 3px solid var(--card-edge);
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.55), 0 0 0 3px #1c140e;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity .18s ease, transform .18s ease;
+  }
+  .tip.show { opacity: 1; transform: none; }
+  .tip h2 {
+    margin: 0 0 6px;
+    font: 600 15px/1.2 var(--font-display);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--glow);
+  }
+  .tip p {
+    margin: 0;
+    font: italic 600 19px/1.35 var(--font-poem);
+    text-wrap: pretty;
+  }
+
+  @media (max-width: 520px) {
+    h1 { font-size: 17px; }
+    .hint { font-size: 14px; }
+    .tip { padding: 9px 12px 11px; }
+    .tip h2 { font-size: 12px; }
+    .tip p { font-size: 15px; }
+    .pin { width: 9px; height: 9px; margin: -4px 0 0 -4px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pin { animation: none; }
+    .tip { transition: none; }
+  }
+</style>
+
+<div class="frame">
+<header>
+  <h1>LANTERN COVE</h1>
+  <p class="hint">Hover over the lighthouse, the oak, the cottage or the boat.</p>
+</header>
+
+<main class="stage" id="stage">
+  <img id="bg" src="scene_clean.png" alt="A pixel-art coastal sunset with a cottage, a lighthouse, an old oak, a sailboat and a distant castle" width="1672" height="941">
+  <canvas id="fx" width="1672" height="941" aria-hidden="true"></canvas>
+
+  <button class="spot" data-id="oak" style="left:0;top:0;width:31%;height:31%;border-radius:0 55% 60% 0;" aria-label="The old oak"><span class="pin" style="--px:42%;--py:55%"></span></button>
+  <button class="spot" data-id="house" style="left:5.5%;top:31.5%;width:25%;height:37%;" aria-label="The cottage"><span class="pin"></span></button>
+  <button class="spot" data-id="lighthouse" style="left:37.2%;top:12.5%;width:7.6%;height:38%;" aria-label="The lighthouse"><span class="pin" style="--py:35%"></span></button>
+  <button class="spot" data-id="boat" style="left:75.6%;top:50.5%;width:8.8%;height:17.5%;" aria-label="The sailboat"><span class="pin"></span></button>
+  <button class="spot" data-id="castle" style="left:77%;top:14.5%;width:17.8%;height:19%;" aria-label="The distant castle"><span class="pin"></span></button>
+  <button class="spot" data-id="sun" style="left:63.5%;top:26.5%;width:7.5%;height:6.5%;border-radius:50%;" aria-label="The setting sun"><span class="pin"></span></button>
+  <button class="spot" data-id="dock" style="left:49.6%;top:83.9%;width:16.5%;height:11.7%;" aria-label="The wooden pier"><span class="pin"></span></button>
+
+  <div class="tip" id="tip" role="tooltip" aria-live="polite"><h2></h2><p></p></div>
+</main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- poems and popups ---------- */
+  var POEMS = {
+    lighthouse: { t: 'The Keeper’s Lantern', p: 'I have burned through a thousand nights so no stranger’s boat would have to learn the dark alone.', side: 'right' },
+    oak:        { t: 'The Old Oak', p: 'Her roots keep every memory the tide forgot, and she lets the wind take her leaves, one by one, like letters she never meant to keep.', side: 'below' },
+    boat:       { t: 'The Little Sail', p: 'Between the sun and the tide, a small boat carries a quiet heart toward a horizon that keeps its own counsel.', side: 'above' },
+    house:      { t: 'Hearthlight Cottage', p: 'Every window glows like a held breath. Someone is always waiting here, even when no one is.', side: 'below' },
+    castle:     { t: 'The Far Citadel', p: 'The mist wears its towers like a crown no one remembers giving.', side: 'below' },
+    sun:        { t: 'The Last Gold', p: 'Day does not end. It folds itself into the water and promises to return.', side: 'below' },
+    dock:       { t: 'The Waiting Pier', p: 'Planks worn smooth by every goodbye, and by every voice that called someone home.', side: 'above' }
+  };
+
+  var stage = document.getElementById('stage');
+  var tip = document.getElementById('tip');
+  var tipT = tip.querySelector('h2');
+  var tipP = tip.querySelector('p');
+  var spots = Array.prototype.slice.call(stage.querySelectorAll('.spot'));
+  var current = null;
+  var pinned = false;
+
+  function place(spot, side) {
+    var s = stage.getBoundingClientRect();
+    var r = spot.getBoundingClientRect();
+    var tw = tip.offsetWidth, th = tip.offsetHeight, gap = 14, m = 8;
+    var cx = r.left - s.left + r.width / 2;
+    var cy = r.top - s.top + r.height / 2;
+    var x, y;
+    if (side === 'right') {
+      x = r.right - s.left + gap; y = cy - th / 2;
+      if (x + tw > s.width - m) { x = r.left - s.left - tw - gap; }
+    } else if (side === 'above') {
+      x = cx - tw / 2; y = r.top - s.top - th - gap;
+      if (y < m) { y = r.bottom - s.top + gap; }
+    } else {
+      x = cx - tw / 2; y = r.bottom - s.top + gap;
+      if (y + th > s.height - m) { y = r.top - s.top - th - gap; }
+    }
+    x = Math.max(m, Math.min(s.width - tw - m, x));
+    y = Math.max(m, Math.min(s.height - th - m, y));
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+  }
+
+  function show(spot) {
+    var d = POEMS[spot.dataset.id];
+    if (!d) return;
+    current = spot;
+    spots.forEach(function (s) { s.classList.toggle('on', s === spot && pinned); });
+    tipT.textContent = d.t;
+    tipP.textContent = d.p;
+    place(spot, d.side);
+    tip.classList.add('show');
+  }
+  function hide() {
+    current = null; pinned = false;
+    spots.forEach(function (s) { s.classList.remove('on'); });
+    tip.classList.remove('show');
+  }
+
+  spots.forEach(function (s) {
+    s.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { pinned = false; show(s); } });
+    s.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !pinned) hide(); });
+    s.addEventListener('focus', function () { show(s); });
+    s.addEventListener('blur', function () { if (!pinned) hide(); });
+    s.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (current === s && pinned) { hide(); return; }
+      pinned = true; show(s);
+    });
+  });
+  document.addEventListener('click', function () { if (pinned) hide(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+  window.addEventListener('resize', function () { if (current) show(current); });
+
+  /* ---------- animated details on the canvas layer ---------- */
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  var img = document.getElementById('bg');
+  var cv = document.getElementById('fx');
+  var ctx = cv.getContext('2d');
+  var W = 1672, H = 941;
+
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  // sprites cut out of the artwork (the background image already has them removed)
+  var BIRD_BOXES = [[1029, 110, 50, 31], [1096, 129, 40, 28], [1060, 157, 45, 29], [950, 166, 45, 29], [969, 188, 40, 24], [922, 200, 56, 35], [1025, 214, 40, 28]];
+  var FLAG_BOX = [690, 126, 58, 38];
+  var P = { birds: [], flag: null };
+  function loadImg(src) {
+    return new Promise(function (res) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { res(i); }; i.src = src; });
+  }
+
+  var birds = BIRD_BOXES.map(function (b) {
+    return { x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, vx: -rnd(9, 16), ph: rnd(0, 6.28), fl: rnd(2.6, 3.6) };
+  });
+
+  var glints = [];
+  for (var gi = 0; gi < 90; gi++) glints.push(newGlint(true));
+  function newGlint(first) {
+    var sunPath = Math.random() < 0.4, x, y;
+    if (sunPath) { x = rnd(1095, 1160); y = rnd(372, 640); }
+    else {
+      y = rnd(385, 900);
+      x = rnd(y < 760 ? 1000 : 1140, 1660);
+      if (x > 1200 && y < 455) y += 80;
+    }
+    if (x > 1215 && x < 1485 && y > 455 && y < 715) x += 280;
+    return { x: Math.round(x / 4) * 4, y: Math.round(y / 4) * 4, w: Math.round(rnd(8, 22) / 4) * 4, ph: first ? rnd(0, 6.28) : 0, sp: rnd(0.8, 2.0) };
+  }
+
+  var mist = [
+    { x: 1300, y: 425, w: 420, h: 60, v: 9,  a: 0.26 },
+    { x: 1580, y: 470, w: 380, h: 52, v: 7,  a: 0.22 },
+    { x: 1520, y: 650, w: 380, h: 70, v: -8, a: 0.24 },
+    { x: 1000, y: 520, w: 340, h: 55, v: 8,  a: 0.18 },
+    { x: 1250, y: 720, w: 400, h: 60, v: -6, a: 0.16 },
+    { x: 980,  y: 430, w: 360, h: 50, v: 7,  a: 0.20 },
+    { x: 700,  y: 560, w: 300, h: 50, v: 6,  a: 0.18 },
+    { x: 820,  y: 690, w: 320, h: 56, v: -5, a: 0.16 },
+    { x: 1400, y: 880, w: 360, h: 50, v: 5,  a: 0.14 }
+  ];
+
+  var LEAF_COLORS = ['#c39a5e', '#9a7140', '#d9b77a', '#a8824c'];
+  var leaves = [];
+  for (var li = 0; li < 16; li++) leaves.push(newLeaf(true));
+  function newLeaf(first) {
+    var l = {
+      x: rnd(120, 520), y: rnd(60, 300),
+      vy: rnd(8, 22), vx: rnd(18, 42), sw: rnd(10, 26), sf: rnd(1.0, 2.2), ph: rnd(0, 6.28),
+      c: LEAF_COLORS[(Math.random() * 4) | 0], t: 0
+    };
+    if (first) { l.t = rnd(0, 20); l.x += l.vx * l.t; l.y += l.vy * l.t; }
+    return l;
+  }
+
+  // ---- wind and water: smooth warps of the artwork itself ----
+  // x, y, w, h: area; cell: size of the pieces that get moved; amp: sideways travel (px); v: up/down travel;
+  // sp: speed; kx, ky: how the wave changes across the area; fade: distance over which motion eases to nothing at each edge.
+  var WARPS = [
+    { x: 0, y: 0, w: 430, h: 290, cell: [14, 6], amp: 3.2, v: 1.6, sp: 1.5, kx: 0.022, ky: 0.03, fade: { l: 110, r: 80, t: 0, b: 90 } },
+    { x: 400, y: 30, w: 170, h: 140, cell: [12, 6], amp: 3, v: 1.4, sp: 1.6, kx: 0.03, ky: 0.04, fade: { l: 50, r: 50, t: 30, b: 40 } },
+    { x: 330, y: 250, w: 230, h: 130, cell: [10, 6], amp: 1.8, v: 0.8, sp: 1.7, kx: 0.03, ky: 0.04, fade: { l: 50, r: 40, t: 30, b: 70 } },
+    { x: 530, y: 300, w: 95, h: 130, cell: [10, 6], amp: 1.6, v: 0.7, sp: 1.8, kx: 0.04, ky: 0.04, fade: { l: 25, r: 20, t: 30, b: 40 } },
+    { x: 740, y: 395, w: 160, h: 90, cell: [10, 6], amp: 1.6, v: 0.7, sp: 1.7, kx: 0.04, ky: 0.04, fade: { l: 30, r: 30, t: 25, b: 40 } },
+    { x: 0, y: 330, w: 170, h: 300, cell: [10, 6], amp: 1.8, v: 0.9, sp: 1.6, kx: 0.03, ky: 0.04, fade: { l: 0, r: 50, t: 50, b: 90 } },
+    { x: 0, y: 700, w: 300, h: 241, cell: [10, 6], amp: 1.6, v: 0.8, sp: 1.8, kx: 0.03, ky: 0.05, fade: { l: 0, r: 60, t: 40, b: 0 } },
+    { x: 1480, y: 780, w: 192, h: 161, cell: [10, 6], amp: 2, v: 1, sp: 1.7, kx: 0.03, ky: 0.05, fade: { l: 50, r: 0, t: 40, b: 0 } },
+    { x: 560, y: 0, w: 1112, h: 120, cell: [32, 6], amp: 5, v: 0.6, sp: 0.3, kx: 0.004, ky: 0.02, fade: { l: 60, r: 0, t: 0, b: 45 } },
+    { x: 1010, y: 450, w: 662, h: 485, cell: [24, 6], amp: 3.2, v: 0.7, sp: 1.4, kx: 0.012, ky: 0.08, fade: { l: 40, r: 0, t: 30, b: 0 },
+      holes: [[1350, 585, 175, 150], [1068, 637, 80, 40], [1050, 563, 65, 25], [1490, 778, 95, 40], [1225, 880, 70, 35], [1655, 690, 40, 30], [1020, 850, 150, 100], [1600, 900, 150, 90]] }
+  ];
+  var warpLayer = null, wctx = null, fcount = 0;
+  function ramp(d, len) { if (!len) return 1; var s = clamp(d / len, 0, 1); return s * s * (3 - 2 * s); }
+  function buildWarps() {
+    warpLayer = document.createElement('canvas'); warpLayer.width = W; warpLayer.height = H;
+    wctx = warpLayer.getContext('2d');
+    WARPS.forEach(function (R) {
+      var c = document.createElement('canvas'); c.width = R.w; c.height = R.h;
+      var g = c.getContext('2d');
+      g.drawImage(img, R.x, R.y, R.w, R.h, 0, 0, R.w, R.h);
+      g.globalCompositeOperation = 'destination-in';
+      var f = R.fade, e = 12, gx = g.createLinearGradient(0, 0, R.w, 0);
+      gx.addColorStop(0, f.l ? 'rgba(0,0,0,0)' : '#000'); gx.addColorStop(Math.min(e / R.w, 0.5), '#000');
+      gx.addColorStop(Math.max(1 - e / R.w, 0.5), '#000'); gx.addColorStop(1, f.r ? 'rgba(0,0,0,0)' : '#000');
+      g.fillStyle = gx; g.fillRect(0, 0, R.w, R.h);
+      var gy = g.createLinearGradient(0, 0, 0, R.h);
+      gy.addColorStop(0, f.t ? 'rgba(0,0,0,0)' : '#000'); gy.addColorStop(Math.min(e / R.h, 0.5), '#000');
+      gy.addColorStop(Math.max(1 - e / R.h, 0.5), '#000'); gy.addColorStop(1, f.b ? 'rgba(0,0,0,0)' : '#000');
+      g.fillStyle = gy; g.fillRect(0, 0, R.w, R.h);
+      g.globalCompositeOperation = 'destination-out';
+      (R.holes || []).forEach(function (hl) {
+        g.save(); g.translate(hl[0] - R.x, hl[1] - R.y); g.scale(hl[2], hl[3]);
+        var rg = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+        rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(0.7, 'rgba(0,0,0,1)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = rg; g.fillRect(-1, -1, 2, 2); g.restore();
+      });
+      R.cv = c;
+    });
+  }
+  function updateWarps(t) {
+    wctx.clearRect(0, 0, W, H);
+    wctx.imageSmoothingEnabled = false;
+    var gust = 0.8 + 0.2 * Math.sin(t * 0.45) + 0.1 * Math.sin(t * 1.1 + 1);
+    WARPS.forEach(function (R) {
+      var cw = R.cell[0], ch = R.cell[1], f = R.fade;
+      for (var sy = 0; sy < R.h; sy += ch) {
+        for (var sx = 0; sx < R.w; sx += cw) {
+          var mx = sx + cw / 2, my = sy + ch / 2;
+          var env = ramp(mx, f.l) * ramp(R.w - mx, f.r) * ramp(my, f.t) * ramp(R.h - my, f.b);
+          if (env < 0.02) continue;
+          var cx = R.x + mx, cy = R.y + my;
+          var u = R.amp * gust * env * Math.sin(t * R.sp + cx * R.kx + cy * R.ky);
+          var v = R.v * gust * env * Math.cos(t * R.sp * 0.8 + cx * R.kx * 0.7 + cy * R.ky * 1.3);
+          wctx.drawImage(R.cv, sx, sy, Math.min(cw, R.w - sx), Math.min(ch, R.h - sy), Math.round(R.x + sx + u), Math.round(R.y + sy + v), Math.min(cw, R.w - sx), Math.min(ch, R.h - sy));
+        }
+      }
+    });
+  }
+
+  var puffs = [], nextPuff = 0;
+
+  var lights = [
+    [208, 540, 46, 1], [280, 541, 46, 1], [408, 458, 44, 1], [222, 452, 38, 1],
+    [392, 574, 34, 1.3], [468, 546, 30, 1.3], [610, 590, 52, 1.5], [688, 240, 46, 1.2]
+  ];
+
+  function draw(now) {
+    var t = now / 1000;
+    ctx.clearRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = false;
+    if (fcount++ % 3 === 0) updateWarps(t);
+    ctx.drawImage(warpLayer, 0, 0);
+
+    // birds: the two wings swing about the body
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    birds.forEach(function (b, i) {
+      b.x += b.vx / 60; if (b.x < -60) b.x = W + 60;
+      var bx = BIRD_BOXES[i], w = bx[2], h = bx[3], half = Math.floor(w / 2);
+      var spr = P.birds[i], by = b.y + Math.sin(t * 0.8 + b.ph) * 5;
+      var ang = 0.30 * Math.sin(t * b.fl * 2 + b.ph) - 0.05;
+      var px = b.x, py = by;
+      ctx.save(); ctx.translate(px, py);
+      ctx.save(); ctx.rotate(ang);
+      ctx.drawImage(spr, 0, 0, half, h, -half, -h * 0.65, half, h);
+      ctx.restore();
+      ctx.save(); ctx.rotate(-ang);
+      ctx.drawImage(spr, half, 0, w - half, h, 0, -h * 0.65, w - half, h);
+      ctx.restore();
+      ctx.restore();
+    });
+
+    // flag: ripples travel along it, still fixed to the pole
+    var fb = FLAG_BOX;
+    for (var i = 0; i < fb[2]; i++) {
+      var k = i / (fb[2] - 1);
+      var dy = (Math.sin(t * 3.0 - i * 0.14) * 3.2 + Math.sin(t * 1.7 - i * 0.07) * 1.2) * k;
+      ctx.drawImage(P.flag, i, 0, 1, fb[3], fb[0] + i, fb[1] + dy, 1, fb[3]);
+    }
+
+    ctx.imageSmoothingEnabled = false;
+    // boat: bob on the swell
+    var bob = Math.round(Math.sin(t * 1.3) * 1.2) * 3;
+    var sway = Math.round(Math.sin(t * 0.9 + 1) * 1.4);
+    ctx.drawImage(boatPatch, 1225, 465);
+    ctx.drawImage(boatSpr, 1225 + sway, 465 + bob);
+
+    // mist drifting over the water
+    mist.forEach(function (m) {
+      m.x += m.v / 60;
+      if (m.v > 0 && m.x - m.w > W) m.x = 900 - m.w;
+      if (m.v < 0 && m.x + m.w < 900) m.x = W + m.w;
+      ctx.save();
+      ctx.translate(m.x, m.y); ctx.scale(m.w / m.h, 1);
+      var g = ctx.createRadialGradient(0, 0, 0, 0, 0, m.h);
+      g.addColorStop(0, 'rgba(240,232,222,' + m.a + ')');
+      g.addColorStop(1, 'rgba(240,232,222,0)');
+      ctx.fillStyle = g; ctx.fillRect(-m.h, -m.h, m.h * 2, m.h * 2);
+      ctx.restore();
+    });
+
+    // glints on the water
+    glints.forEach(function (g, k) {
+      g.ph += g.sp / 60;
+      var a = Math.sin(g.ph);
+      if (a < 0) { if (a > -0.02) glints[k] = newGlint(false); return; }
+      ctx.fillStyle = 'rgba(255,242,218,' + (a * 0.32).toFixed(3) + ')';
+      ctx.fillRect(g.x, g.y, g.w, 4);
+    });
+
+    // leaves carried off by the wind
+    var wind = 0.8 + 0.5 * Math.sin(t * 0.5) + 0.3 * Math.sin(t * 1.3 + 2);
+    leaves.forEach(function (l, k) {
+      l.t += 1 / 60;
+      l.y += (l.vy + Math.sin(l.t * l.sf * 1.7 + l.ph) * 8) / 60;
+      l.x += (l.vx * wind + Math.cos(l.t * l.sf + l.ph) * l.sw) / 60;
+      if (l.y > 900 || l.x > 1720) { leaves[k] = newLeaf(false); return; }
+      ctx.globalAlpha = clamp(Math.min(l.t * 1.5, (1700 - l.x) / 120), 0, 1);
+      ctx.fillStyle = l.c;
+      var x = Math.round(l.x / 4) * 4, y = Math.round(l.y / 4) * 4;
+      var turn = Math.floor(l.t * 2.4 + l.ph) % 3;
+      if (turn === 0) ctx.fillRect(x, y, 8, 4);
+      else if (turn === 1) ctx.fillRect(x, y, 4, 8);
+      else ctx.fillRect(x, y, 4, 4);
+      ctx.fillStyle = '#5b4328';
+      ctx.fillRect(turn === 1 ? x : x + 4, turn === 1 ? y + 4 : y, 4, 4);
+      ctx.globalAlpha = 1;
+    });
+
+    // chimney smoke
+    if (now > nextPuff) {
+      puffs.push({ x: 306 + rnd(-3, 3), y: 290, t: 0, vx: rnd(5, 10) });
+      nextPuff = now + 1100;
+    }
+    puffs = puffs.filter(function (p) { return p.t < 6; });
+    puffs.forEach(function (p) {
+      p.t += 1 / 60; p.y -= 18 / 60; p.x += (p.vx + Math.sin(p.t * 1.4) * 3) / 60;
+      var rad = 10 + p.t * 5, a = 0.2 * Math.sin(Math.PI * Math.min(p.t / 6, 1));
+      var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
+      g.addColorStop(0, 'rgba(246,240,232,' + a.toFixed(3) + ')'); g.addColorStop(1, 'rgba(246,240,232,0)');
+      ctx.fillStyle = g; ctx.fillRect(p.x - rad, p.y - rad, rad * 2, rad * 2);
+    });
+
+    // warm light: sun glow and flickering windows and lanterns
+    ctx.globalCompositeOperation = 'lighter';
+    lights.forEach(function (L, k) {
+      var fl = 0.20 + 0.08 * Math.sin(t * 3.1 * L[3] + k * 2.1) + 0.05 * Math.sin(t * 7.3 + k);
+      var g = ctx.createRadialGradient(L[0], L[1], 0, L[0], L[1], L[2]);
+      g.addColorStop(0, 'rgba(255,196,110,' + fl.toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,196,110,0)');
+      ctx.fillStyle = g; ctx.fillRect(L[0] - L[2], L[1] - L[2], L[2] * 2, L[2] * 2);
+    });
+    ctx.globalCompositeOperation = 'source-over';
+
+    requestAnimationFrame(draw);
+  }
+
+  var boatSpr = new Image(), boatPatch = new Image();
+  function start() {
+    boatSpr.src = 'boat.png'; boatPatch.src = 'boatpatch.png';
+    var jobs = [loadImg('flag.png')].concat(BIRD_BOXES.map(function (_, i) { return loadImg('bird' + i + '.png'); }));
+    Promise.all(jobs.concat([new Promise(function (r) { boatSpr.onload = r; boatSpr.onerror = r; }), new Promise(function (r) { boatPatch.onload = r; boatPatch.onerror = r; })]))
+      .then(function (r) { buildWarps(); P.flag = r[0]; P.birds = r.slice(1, 1 + BIRD_BOXES.length); requestAnimationFrame(draw); });
+  }
+  if (img.complete && img.naturalWidth) start();
+  else img.addEventListener('load', start);
+})();
+</script>
