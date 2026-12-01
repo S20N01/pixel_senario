@@ -82,24 +82,6 @@
   }
   .spot:focus { outline: none; }
   .spot:focus-visible { outline: 2px dotted rgba(255, 224, 170, 0.8); outline-offset: 2px; }
-  .pin {
-    position: absolute;
-    left: var(--px, 50%); top: var(--py, 50%);
-    width: 12px; height: 12px;
-    margin: -6px 0 0 -6px;
-    background: var(--glow);
-    border: 2px solid #3b2a1b;
-    border-radius: 50%;
-    box-shadow: 0 0 10px rgba(255, 210, 140, 0.9);
-    animation: pin 2.4s ease-in-out infinite;
-    transition: opacity .2s;
-  }
-  .spot:hover .pin, .spot:focus-visible .pin, .spot.on .pin { opacity: 0; animation: none; }
-  @keyframes pin {
-    0%, 100% { transform: scale(1); opacity: .95; }
-    50% { transform: scale(1.5); opacity: .55; }
-  }
-
   .tip {
     position: absolute;
     z-index: 5;
@@ -134,10 +116,8 @@
     .tip { padding: 9px 12px 11px; }
     .tip h2 { font-size: 12px; }
     .tip p { font-size: 15px; }
-    .pin { width: 9px; height: 9px; margin: -4px 0 0 -4px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .pin { animation: none; }
     .tip { transition: none; }
   }
 </style>
@@ -152,13 +132,13 @@
   <img id="bg" src="scene.png" alt="A pixel-art coastal sunset with a cottage, a lighthouse, an old oak, a sailboat and a distant castle" width="1672" height="941">
   <canvas id="fx" aria-hidden="true"></canvas>
 
-  <button class="spot" data-id="oak" style="left:0;top:0;width:31%;height:31%;border-radius:0 55% 60% 0;" aria-label="The old oak"><span class="pin" style="--px:42%;--py:55%"></span></button>
-  <button class="spot" data-id="house" style="left:5.5%;top:31.5%;width:25%;height:37%;" aria-label="The cottage"><span class="pin"></span></button>
-  <button class="spot" data-id="lighthouse" style="left:37.2%;top:12.5%;width:7.6%;height:38%;" aria-label="The lighthouse"><span class="pin" style="--py:35%"></span></button>
-  <button class="spot" data-id="boat" style="left:75.6%;top:50.5%;width:8.8%;height:17.5%;" aria-label="The sailboat"><span class="pin"></span></button>
-  <button class="spot" data-id="castle" style="left:77%;top:14.5%;width:17.8%;height:19%;" aria-label="The distant castle"><span class="pin"></span></button>
-  <button class="spot" data-id="sun" style="left:63.5%;top:26.5%;width:7.5%;height:6.5%;border-radius:50%;" aria-label="The setting sun"><span class="pin"></span></button>
-  <button class="spot" data-id="dock" style="left:49.6%;top:83.9%;width:16.5%;height:11.7%;" aria-label="The wooden pier"><span class="pin"></span></button>
+  <button class="spot" data-id="oak" style="left:0;top:0;width:31%;height:31%;border-radius:0 55% 60% 0;" aria-label="The old oak"></button>
+  <button class="spot" data-id="house" style="left:5.5%;top:31.5%;width:25%;height:37%;" aria-label="The cottage"></button>
+  <button class="spot" data-id="lighthouse" style="left:37.2%;top:12.5%;width:7.6%;height:38%;" aria-label="The lighthouse"></button>
+  <button class="spot" data-id="boat" style="left:75.6%;top:50.5%;width:8.8%;height:17.5%;" aria-label="The sailboat"></button>
+  <button class="spot" data-id="castle" style="left:77%;top:14.5%;width:17.8%;height:19%;" aria-label="The distant castle"></button>
+  <button class="spot" data-id="sun" style="left:63.5%;top:26.5%;width:7.5%;height:6.5%;border-radius:50%;" aria-label="The setting sun"></button>
+  <button class="spot" data-id="dock" style="left:49.6%;top:83.9%;width:16.5%;height:11.7%;" aria-label="The wooden pier"></button>
 
   <div class="tip" id="tip" role="tooltip" aria-live="polite"><h2></h2><p></p></div>
 </main>
