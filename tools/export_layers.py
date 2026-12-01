@@ -30,7 +30,11 @@ w6[fg&(yy>=345)&(xx<170)]=0.55*(1-smooth(yy,345,640))[fg&(yy>=345)&(xx<170)]
 w6[fg&(yy>=690)&(xx<700)]=0.5
 w6[fg&(xx>1300)]=0.9
 masks[6]=np.clip(blur(w6,2.0),0,1)
-# midland pines
+# midland pines (the lighthouse itself must stay rigid)
+from PIL import ImageDraw
+_lh=Image.new('L',(W,H),0)
+ImageDraw.Draw(_lh).polygon([(686,127),(690,127),(692,165),(727,205),(731,215),(731,252),(747,258),(747,281),(739,300),(743,400),(752,430),(754,472),(628,472),(636,430),(640,300),(628,282),(628,258),(647,252),(648,215),(652,205),(684,165)],fill=255)
+LHX=ndi.binary_dilation(np.array(_lh)>0,iterations=9)
 m4=lab==4
 w4=np.zeros((H,W),np.float32)
 pine=m4&(yy<440)&(xx>330)&(xx<910)&(lum<135)
@@ -38,7 +42,9 @@ w4[pine]=(1-0.35*smooth(yy,300,440))[pine]
 w4[m4&(yy>=400)&(yy<530)&(xx>455)&(xx<570)]=0.5
 w4[m4&(yy>=430)&(yy<520)&(xx>560)&(xx<910)&(lum<110)]=0.3
 w4[m4&(xx<330)&(yy<440)]=0.7
+w4[LHX]=0
 masks[4]=np.clip(blur(w4,1.6),0,1)
+masks[4][LHX]=0
 # island pines
 m2=lab==2
 w2=np.zeros((H,W),np.float32)
