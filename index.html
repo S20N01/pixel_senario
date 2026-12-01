@@ -1,10 +1,11 @@
+<meta charset="utf-8">
 <title>Lantern Cove</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500;1,600&family=Pixelify+Sans:wght@500;600&display=swap">
 <style>
-  /* Layout: one full-width pixel-art scene in a dark sepia frame; invisible hotspots sit on top, a canvas layer animates the small details. */
+  /* Layout: one full-width pixel-art scene in a dark sepia frame; invisible hotspots sit on top, a WebGL canvas renders the layered scene. */
   :root {
     --ground: #17110d;
     --ink: #f3e6d2;
@@ -69,6 +70,7 @@
     display: block; max-width: none;
   }
   .stage canvas { pointer-events: none; }
+  #bg { transition: opacity .5s ease; }
 
   .spot {
     position: absolute;
@@ -147,8 +149,8 @@
 </header>
 
 <main class="stage" id="stage">
-  <img id="bg" src="scene_clean.png" alt="A pixel-art coastal sunset with a cottage, a lighthouse, an old oak, a sailboat and a distant castle" width="1672" height="941">
-  <canvas id="fx" width="1672" height="941" aria-hidden="true"></canvas>
+  <img id="bg" src="scene.png" alt="A pixel-art coastal sunset with a cottage, a lighthouse, an old oak, a sailboat and a distant castle" width="1672" height="941">
+  <canvas id="fx" aria-hidden="true"></canvas>
 
   <button class="spot" data-id="oak" style="left:0;top:0;width:31%;height:31%;border-radius:0 55% 60% 0;" aria-label="The old oak"><span class="pin" style="--px:42%;--py:55%"></span></button>
   <button class="spot" data-id="house" style="left:5.5%;top:31.5%;width:25%;height:37%;" aria-label="The cottage"><span class="pin"></span></button>
@@ -162,6 +164,7 @@
 </main>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (function () {
   'use strict';
@@ -239,256 +242,491 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
   window.addEventListener('resize', function () { if (current) show(current); });
 
-  /* ---------- animated details on the canvas layer ---------- */
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  var img = document.getElementById('bg');
-  var cv = document.getElementById('fx');
-  var ctx = cv.getContext('2d');
+  /* ---------- layered scene (Three.js) ---------- */
+  // If WebGL or Three.js is unavailable, the flat picture underneath stays visible and only the popups work.
+  if (!window.THREE) return;
+
   var W = 1672, H = 941;
+  var cv = document.getElementById('fx');
+  var bgImg = document.getElementById('bg');
+  var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, alpha: false, powerPreference: 'high-performance' });
+  } catch (err) { return; }
+  renderer.setClearColor(0x2a2018, 1);
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.OrthographicCamera(0, W, 0, -H, -100, 100);
+
+  var uTime = { value: 0 };
+  var uGust = { value: 1 };
+  var uScale = { value: 1 };
+
+  function resize() {
+    var pr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = stage.clientWidth, h = stage.clientHeight;
+    renderer.setPixelRatio(pr);
+    renderer.setSize(w, h, false);
+    uScale.value = (w / W) * pr;
+    if (!running) renderFrame();
+  }
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
-  // sprites cut out of the artwork (the background image already has them removed)
-  var BIRD_BOXES = [[1029, 110, 50, 31], [1096, 129, 40, 28], [1060, 157, 45, 29], [950, 166, 45, 29], [969, 188, 40, 24], [922, 200, 56, 35], [1025, 214, 40, 28]];
-  var FLAG_BOX = [690, 126, 58, 38];
-  var P = { birds: [], flag: null };
-  function loadImg(src) {
-    return new Promise(function (res) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { res(i); }; i.src = src; });
+  /* ---------- parallax ---------- */
+  // how far each depth moves for a full camera swing (image pixels)
+  var K = [0.6, 1.3, 2.2, 3.4, 5.2, 7.8, 11.5];
+  var parts = [];
+  function kOf(i) {
+    if (i >= 6) return K[6] * (1 + (i - 6) * 0.1);
+    var a = Math.floor(i), f = i - a;
+    return K[a] * (1 - f) + K[a + 1] * f;
   }
-
-  var birds = BIRD_BOXES.map(function (b) {
-    return { x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, vx: -rnd(9, 16), ph: rnd(0, 6.28), fl: rnd(2.6, 3.6) };
+  function par(obj, x, y, k) { obj.position.x = x; obj.position.y = y; parts.push({ o: obj, x: x, y: y, k: k }); }
+  var target = { x: 0, y: 0 }, cam = { x: 0, y: 0 };
+  stage.addEventListener('pointermove', function (e) {
+    var r = stage.getBoundingClientRect();
+    target.x = clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1);
+    target.y = clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1);
   });
+  stage.addEventListener('pointerleave', function () { target.x = 0; target.y = 0; });
 
-  var glints = [];
-  for (var gi = 0; gi < 90; gi++) glints.push(newGlint(true));
-  function newGlint(first) {
-    var sunPath = Math.random() < 0.4, x, y;
-    if (sunPath) { x = rnd(1095, 1160); y = rnd(372, 640); }
-    else {
-      y = rnd(385, 900);
-      x = rnd(y < 760 ? 1000 : 1140, 1660);
-      if (x > 1200 && y < 455) y += 80;
-    }
-    if (x > 1215 && x < 1485 && y > 455 && y < 715) x += 280;
-    return { x: Math.round(x / 4) * 4, y: Math.round(y / 4) * 4, w: Math.round(rnd(8, 22) / 4) * 4, ph: first ? rnd(0, 6.28) : 0, sp: rnd(0.8, 2.0) };
+  /* ---------- shaders ---------- */
+  var NOISE = [
+    'float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+    'float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
+    '  return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }',
+    'float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vn(p); p *= 2.03; a *= 0.5; } return s; }'
+  ].join('\n');
+
+  var VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+
+  // One shader for every depth layer. kind: 0 still, 1 wind in foliage, 2 water, 3 clouds.
+  var LAYER_FRAG = [
+    'uniform sampler2D map; uniform sampler2D mask; uniform float hasMask; uniform vec2 size; uniform vec2 origin;',
+    'uniform float time; uniform float gust; uniform float kind; varying vec2 vUv;',
+    NOISE,
+    'void main(){',
+    '  vec2 px = vUv * size; float w = 1.0;',
+    '  if (hasMask > 0.5) w = texture2D(mask, vUv).r;',
+    '  vec2 d = vec2(0.0);',
+    '  if (kind > 0.5 && kind < 1.5) {',
+    '    float a = 3.2 * gust * w;',
+    '    d.x = (sin(time * 1.5 + px.x * 0.022 + px.y * 0.031) + 0.45 * sin(time * 2.7 + px.y * 0.06 + px.x * 0.01)) * a;',
+    '    d.y = cos(time * 1.2 + px.x * 0.03 + px.y * 0.02) * a * 0.45;',
+    '  } else if (kind > 1.5 && kind < 2.5) {',
+    '    float row = floor(px.y / 3.0);',
+    '    d.x = (sin(time * 1.2 + row * 0.9 + px.x * 0.01) * 1.9 + sin(time * 0.7 + row * 0.37 + px.x * 0.004) * 1.3) * w;',
+    '    d.y = sin(time * 0.9 + px.x * 0.02 + row * 0.5) * 0.5 * w;',
+    '  } else if (kind > 2.5) {',
+    '    d.x = (sin(time * 0.25 + px.x * 0.004 + px.y * 0.02) * 4.0 + sin(time * 0.11 + px.y * 0.01) * 2.0) * w;',
+    '  }',
+    '  vec4 c = texture2D(map, vUv + vec2(d.x, -d.y) / size);',
+    '  if (kind > 1.5 && kind < 2.5) {',
+    '    float wx = origin.x + px.x; float wy = origin.y + (size.y - px.y);',
+    '    float spread = 24.0 + (wy - 352.0) * 0.11;',
+    '    float sunMask = 1.0 - smoothstep(spread * 0.35, spread, abs(wx - 1133.0));',
+    '    vec2 cell = floor(vec2(wx / 6.0, wy / 3.0));',
+    '    float ph = hh(cell);',
+    '    float tt = floor(time * 2.2 + ph * 9.0);',
+    '    float r = hh(cell + tt * 1.37);',
+    '    float thr = mix(0.993, 0.90, sunMask);',
+    '    float spark = step(thr, r) * (0.55 + 0.45 * sin(time * 4.0 + ph * 20.0)) * w;',
+    '    c.rgb += vec3(1.0, 0.93, 0.78) * spark * 0.55;',
+    '    c.rgb += vec3(1.0, 0.9, 0.7) * sunMask * 0.045 * sin(time * 1.6 + wy * 0.35) * w;',
+    '  }',
+    '  gl_FragColor = c;',
+    '}'
+  ].join('\n');
+
+  var FOG_FRAG = [
+    'uniform float time; uniform vec2 size; uniform float speed; uniform float density; uniform float seed; uniform vec3 tint; varying vec2 vUv;',
+    NOISE,
+    'void main(){',
+    '  vec2 q = (vUv - 0.5) * 2.0;',
+    '  float edge = 1.0 - smoothstep(0.0, 1.0, length(q * vec2(1.0, 1.5)));',
+    '  edge = edge * edge;',
+    '  vec2 px = floor(vUv * size / 5.0) * 5.0;',
+    '  float n = fbm(vec2(px.x * 0.0042 - time * speed, px.y * 0.012) + seed);',
+    '  float a = smoothstep(0.42, 0.92, n) * edge * density;',
+    '  a = floor(a * 5.0 + 0.5) / 5.0;',
+    '  gl_FragColor = vec4(tint, a * 0.5);',
+    '}'
+  ].join('\n');
+
+  var GLOW_FRAG = [
+    'uniform vec3 color; uniform float intensity; varying vec2 vUv;',
+    'float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+    'void main(){',
+    '  float r = length(vUv - 0.5) * 2.0;',
+    '  float g = pow(max(1.0 - r, 0.0), 2.2);',
+    '  float dth = (hh(gl_FragCoord.xy) - 0.5) * 0.012 * step(0.0005, g);',
+    '  gl_FragColor = vec4(color, clamp(g * intensity + dth, 0.0, 1.0));',
+    '}'
+  ].join('\n');
+
+  var BEAM_FRAG = [
+    'uniform float intensity; varying vec2 vUv;',
+    'void main(){',
+    '  float u = vUv.x; float v = (vUv.y - 0.5) * 2.0;',
+    '  float a = pow(max(1.0 - u, 0.0), 1.7) * (1.0 - smoothstep(0.0, 1.0, abs(v) / (0.07 + 0.85 * u)));',
+    '  gl_FragColor = vec4(1.0, 0.88, 0.62, a * intensity);',
+    '}'
+  ].join('\n');
+
+  var FLAG_VERT = [
+    'uniform float time; varying vec2 vUv;',
+    'void main(){',
+    '  vUv = uv; vec3 p = position; float k = uv.x;',
+    '  p.y += (sin(time * 3.0 - k * 8.1) * 3.2 + sin(time * 1.7 - k * 4.0) * 1.2) * k;',
+    '  p.x -= k * k * 1.6 * (0.5 + 0.5 * sin(time * 2.0));',
+    '  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);',
+    '}'
+  ].join('\n');
+  var TEX_FRAG = 'uniform sampler2D map; varying vec2 vUv; void main(){ gl_FragColor = texture2D(map, vUv); }';
+
+  var POINT_VERT = [
+    'attribute float aSize; attribute float aAlpha; attribute float aPhase; attribute vec3 aColor;',
+    'uniform float uScale; varying float vAlpha; varying float vPhase; varying vec3 vColor;',
+    'void main(){',
+    '  vAlpha = aAlpha; vPhase = aPhase; vColor = aColor;',
+    '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+    '  gl_PointSize = max(aSize * uScale, 1.0);',
+    '}'
+  ].join('\n');
+  var FIREFLY_FRAG = [
+    'uniform float time; varying float vAlpha; varying float vPhase; varying vec3 vColor;',
+    'void main(){',
+    '  float d = length(gl_PointCoord - 0.5) * 2.0;',
+    '  float a = pow(max(1.0 - d, 0.0), 1.8);',
+    '  float f = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(time * 2.2 + vPhase), 2.0);',
+    '  gl_FragColor = vec4(vColor, a * f * vAlpha);',
+    '}'
+  ].join('\n');
+  var SMOKE_FRAG = [
+    'varying float vAlpha; varying vec3 vColor;',
+    'void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vColor, smoothstep(1.0, 0.15, d) * vAlpha); }'
+  ].join('\n');
+  var LEAF_FRAG = 'varying float vAlpha; varying vec3 vColor; void main(){ gl_FragColor = vec4(vColor, vAlpha); }';
+
+  /* ---------- helpers ---------- */
+  var loader = new THREE.TextureLoader();
+  function tex(url) {
+    return new Promise(function (res) {
+      loader.load(url, function (t) {
+        t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; res(t);
+      }, undefined, function () { res(null); });
+    });
+  }
+  function getJSON(url) {
+    return fetch(url).then(function (r) { return r.json(); }).catch(function () { return null; });
+  }
+  function plane(w, h, order, mat) {
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    m.renderOrder = order; m.frustumCulled = false; scene.add(m); return m;
+  }
+  function shader(frag, uniforms, extra) {
+    var o = { uniforms: uniforms, vertexShader: VERT, fragmentShader: frag, transparent: true, depthTest: false, depthWrite: false };
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return new THREE.ShaderMaterial(o);
+  }
+  function addGlow(x, y, r, intensity, color, order, k, flick) {
+    var u = { color: { value: new THREE.Color(color) }, intensity: { value: intensity } };
+    var m = plane(r * 2, r * 2, order, shader(GLOW_FRAG, u, { blending: THREE.AdditiveBlending }));
+    par(m, x, -y, k);
+    glows.push({ u: u, base: intensity, f: flick || 3, ph: Math.random() * 6.28 });
+    return m;
+  }
+  function addFog(x, y, w, h, order, k, speed, density, seed) {
+    var u = { time: uTime, size: { value: new THREE.Vector2(w, h) }, speed: { value: speed }, density: { value: density }, seed: { value: seed }, tint: { value: new THREE.Vector3(0.95, 0.92, 0.88) } };
+    var m = plane(w, h, order, shader(FOG_FRAG, u));
+    par(m, x + w / 2, -(y + h / 2), k);
+  }
+  function points(n, frag, blending, order, k) {
+    var g = new THREE.BufferGeometry();
+    var pos = new Float32Array(n * 3), size = new Float32Array(n), alpha = new Float32Array(n), phase = new Float32Array(n), col = new Float32Array(n * 3);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    g.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1));
+    g.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+    g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    var mat = new THREE.ShaderMaterial({
+      uniforms: { uScale: uScale, time: uTime }, vertexShader: POINT_VERT, fragmentShader: frag,
+      transparent: true, depthTest: false, depthWrite: false, blending: blending
+    });
+    var p = new THREE.Points(g, mat);
+    p.renderOrder = order; p.frustumCulled = false; scene.add(p);
+    par(p, 0, 0, k);
+    return { p: p, pos: pos, size: size, alpha: alpha, phase: phase, col: col, g: g, n: n };
   }
 
-  var mist = [
-    { x: 1300, y: 425, w: 420, h: 60, v: 9,  a: 0.26 },
-    { x: 1580, y: 470, w: 380, h: 52, v: 7,  a: 0.22 },
-    { x: 1520, y: 650, w: 380, h: 70, v: -8, a: 0.24 },
-    { x: 1000, y: 520, w: 340, h: 55, v: 8,  a: 0.18 },
-    { x: 1250, y: 720, w: 400, h: 60, v: -6, a: 0.16 },
-    { x: 980,  y: 430, w: 360, h: 50, v: 7,  a: 0.20 },
-    { x: 700,  y: 560, w: 300, h: 50, v: 6,  a: 0.18 },
-    { x: 820,  y: 690, w: 320, h: 56, v: -5, a: 0.16 },
-    { x: 1400, y: 880, w: 360, h: 50, v: 5,  a: 0.14 }
-  ];
+  var glows = [], birds = [], leaves = null, flies = null, smoke = null, beams = [];
+  var boatGroup = null, flagMat = null;
+  var running = false;
 
-  var LEAF_COLORS = ['#c39a5e', '#9a7140', '#d9b77a', '#a8824c'];
-  var leaves = [];
-  for (var li = 0; li < 16; li++) leaves.push(newLeaf(true));
+  /* ---------- build ---------- */
+  var LAYER_KIND = [3, 0, 1, 2, 1, 0, 1];
+  var LAYER_ORDER = [10, 20, 30, 40, 50, 60, 70];
+
+  function build(layers, bird, sprites) {
+    layers.forEach(function (L) {
+      if (!L.t) return;
+      var mat = shader(LAYER_FRAG, {
+        map: { value: L.t }, mask: { value: L.m || L.t }, hasMask: { value: L.m ? 1 : 0 },
+        size: { value: new THREE.Vector2(L.w, L.h) }, origin: { value: new THREE.Vector2(L.x, L.y) },
+        time: uTime, gust: uGust, kind: { value: LAYER_KIND[L.i] }
+      });
+      var m = plane(L.w, L.h, LAYER_ORDER[L.i], mat);
+      par(m, L.x + L.w / 2, -(L.y + L.h / 2), L.i);
+    });
+
+    // sun glow and distant fog
+    addGlow(1133, 285, 190, 0.26, 0xffdc9a, 25, 1, 0.7);
+    addFog(300, 262, 520, 130, 49, 2, 0.010, 0.9, 3.1);
+    addFog(1150, 395, 522, 100, 31, 2, -0.008, 0.9, 7.7);
+    addFog(1250, 600, 422, 230, 48, 3, -0.011, 0.95, 11.2);
+    addFog(690, 560, 430, 200, 48, 3, 0.012, 0.95, 5.4);
+    addFog(540, 600, 380, 170, 55, 4, 0.016, 0.9, 1.3);
+
+    // castle windows
+    [[1410, 238, 22], [1452, 232, 26], [1472, 258, 20], [1432, 262, 18]].forEach(function (g) { addGlow(g[0], g[1], g[2], 0.3, 0xffc880, 32, 2, 4); });
+
+    // lighthouse lamp and its turning beam
+    addGlow(688, 240, 62, 0.55, 0xffcf8a, 52, 4, 1.2);
+    for (var b = 0; b < 2; b++) {
+      var bu = { intensity: { value: 0.0 } };
+      var bm = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shader(BEAM_FRAG, bu, { blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      bm.geometry.translate(0.5, 0, 0);
+      bm.renderOrder = 52; bm.frustumCulled = false; scene.add(bm);
+      par(bm, 688, -240, 4);
+      beams.push({ m: bm, u: bu, off: b * Math.PI });
+    }
+
+    // cottage windows and lanterns
+    [[208, 540, 46, 1.0], [280, 541, 46, 1.0], [408, 458, 44, 1.0], [222, 452, 38, 1.0], [392, 574, 34, 1.3], [468, 546, 30, 1.3], [610, 590, 54, 1.5]]
+      .forEach(function (g) { addGlow(g[0], g[1], g[2], 0.3, 0xffc070, 63, 5, 2.6 * g[3]); });
+
+    // flag
+    if (sprites && sprites.flag && sprites.flagTex) {
+      var fb = sprites.flag;
+      var fm = shader(TEX_FRAG, { map: { value: sprites.flagTex }, time: uTime }, { vertexShader: FLAG_VERT });
+      var fmesh = new THREE.Mesh(new THREE.PlaneGeometry(fb[2], fb[3], 29, 1), fm);
+      fmesh.geometry.translate(fb[2] / 2, 0, 0);
+      fmesh.renderOrder = 53; fmesh.frustumCulled = false; scene.add(fmesh);
+      par(fmesh, fb[0], -(fb[1] + fb[3] / 2), 4);
+    }
+
+    // boat: rocks on the swell, sits on the clean water of the sea layer
+    if (sprites && sprites.boatTex) {
+      var bx = 1225, by = 465, bw = 250, bh = 240, pvx = 1350, pvy = 615;
+      boatGroup = new THREE.Group();
+      var bmesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: sprites.boatTex, transparent: true, depthTest: false, depthWrite: false }));
+      bmesh.position.set(bx + bw / 2 - pvx, -(by + bh / 2) + pvy, 0);
+      boatGroup.add(bmesh); boatGroup.renderOrder = 45; bmesh.renderOrder = 45;
+      scene.add(boatGroup);
+      par(boatGroup, pvx, -pvy, 3);
+    }
+
+    // birds: two wings swing about the body
+    if (bird && sprites && sprites.birds) {
+      sprites.birds.forEach(function (box, i) {
+        var tx = bird[i]; if (!tx) return;
+        var w = box[2], h = box[3], half = w / 2;
+        var grp = new THREE.Group();
+        function wing(u0, u1, left) {
+          var g = new THREE.PlaneGeometry(half, h);
+          var uv = g.attributes.uv;
+          for (var q = 0; q < uv.count; q++) uv.setX(q, u0 + (u1 - u0) * uv.getX(q));
+          var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthTest: false, depthWrite: false }));
+          m.renderOrder = 47;
+          m.position.set(left ? -half / 2 : half / 2, h * 0.15, 0);
+          var pivot = new THREE.Group(); pivot.add(m); grp.add(pivot);
+          return pivot;
+        }
+        var L = wing(0, 0.5, true), R = wing(0.5, 1, false);
+        grp.renderOrder = 47; scene.add(grp);
+        var bd = { g: grp, L: L, R: R, x: box[0] + w / 2, y: box[1] + h / 2, vx: -rnd(9, 16), ph: rnd(0, 6.28), fl: rnd(2.6, 3.6) };
+        birds.push(bd);
+        par(grp, bd.x, -bd.y, 2.5);
+        bd.part = parts[parts.length - 1];
+      });
+    }
+
+    // fireflies
+    flies = points(30, FIREFLY_FRAG, THREE.AdditiveBlending, 72, 6);
+    var anchors = [[90, 560, 400, 190], [30, 790, 230, 120], [300, 650, 400, 110], [860, 560, 140, 150], [600, 470, 190, 80], [150, 380, 160, 100]];
+    flies.items = [];
+    for (var f = 0; f < flies.n; f++) {
+      var a = anchors[f % anchors.length];
+      var it = { ax: a[0] + rnd(0, a[2]), ay: a[1] + rnd(0, a[3]), rx: rnd(14, 46), ry: rnd(8, 26), sx: rnd(0.15, 0.4), sy: rnd(0.2, 0.5), ph: rnd(0, 6.28) };
+      flies.items.push(it);
+      flies.size[f] = rnd(14, 24); flies.alpha[f] = 0.95; flies.phase[f] = it.ph * 3;
+      flies.col[f * 3] = 1.0; flies.col[f * 3 + 1] = 0.82; flies.col[f * 3 + 2] = 0.42;
+    }
+    flies.g.attributes.aSize.needsUpdate = true; flies.g.attributes.aAlpha.needsUpdate = true;
+    flies.g.attributes.aPhase.needsUpdate = true; flies.g.attributes.aColor.needsUpdate = true;
+
+    // chimney smoke
+    smoke = points(14, SMOKE_FRAG, THREE.NormalBlending, 62, 5);
+    smoke.items = [];
+    for (var s = 0; s < smoke.n; s++) {
+      smoke.items.push({ t: s * 0.7, vx: rnd(5, 11), ox: rnd(-3, 3) });
+      smoke.col[s * 3] = 0.96; smoke.col[s * 3 + 1] = 0.94; smoke.col[s * 3 + 2] = 0.91;
+    }
+    smoke.g.attributes.aColor.needsUpdate = true;
+
+    // leaves carried by the wind
+    leaves = points(14, LEAF_FRAG, THREE.NormalBlending, 80, 7);
+    leaves.items = [];
+    var LC = [[0.76, 0.60, 0.37], [0.60, 0.44, 0.25], [0.85, 0.72, 0.48], [0.66, 0.51, 0.30]];
+    for (var l = 0; l < leaves.n; l++) {
+      leaves.items.push(newLeaf(true));
+      var c = LC[l % 4];
+      leaves.col[l * 3] = c[0]; leaves.col[l * 3 + 1] = c[1]; leaves.col[l * 3 + 2] = c[2];
+    }
+    leaves.g.attributes.aColor.needsUpdate = true;
+  }
+
   function newLeaf(first) {
-    var l = {
-      x: rnd(120, 520), y: rnd(60, 300),
-      vy: rnd(8, 22), vx: rnd(18, 42), sw: rnd(10, 26), sf: rnd(1.0, 2.2), ph: rnd(0, 6.28),
-      c: LEAF_COLORS[(Math.random() * 4) | 0], t: 0
-    };
-    if (first) { l.t = rnd(0, 20); l.x += l.vx * l.t; l.y += l.vy * l.t; }
+    var l = { x: rnd(120, 520), y: rnd(60, 300), vy: rnd(8, 22), vx: rnd(18, 42), sw: rnd(10, 26), sf: rnd(1.0, 2.2), ph: rnd(0, 6.28), t: 0 };
+    if (first) { l.t = rnd(0, 18); l.x += l.vx * l.t * 0.8; l.y += l.vy * l.t; }
     return l;
   }
 
-  // ---- wind and water: smooth warps of the artwork itself ----
-  // x, y, w, h: area; cell: size of the pieces that get moved; amp: sideways travel (px); v: up/down travel;
-  // sp: speed; kx, ky: how the wave changes across the area; fade: distance over which motion eases to nothing at each edge.
-  var WARPS = [
-    { x: 0, y: 0, w: 430, h: 290, cell: [14, 6], amp: 3.2, v: 1.6, sp: 1.5, kx: 0.022, ky: 0.03, fade: { l: 110, r: 80, t: 0, b: 90 } },
-    { x: 400, y: 30, w: 170, h: 140, cell: [12, 6], amp: 3, v: 1.4, sp: 1.6, kx: 0.03, ky: 0.04, fade: { l: 50, r: 50, t: 30, b: 40 } },
-    { x: 330, y: 250, w: 230, h: 130, cell: [10, 6], amp: 1.8, v: 0.8, sp: 1.7, kx: 0.03, ky: 0.04, fade: { l: 50, r: 40, t: 30, b: 70 } },
-    { x: 530, y: 300, w: 95, h: 130, cell: [10, 6], amp: 1.6, v: 0.7, sp: 1.8, kx: 0.04, ky: 0.04, fade: { l: 25, r: 20, t: 30, b: 40 } },
-    { x: 740, y: 395, w: 160, h: 90, cell: [10, 6], amp: 1.6, v: 0.7, sp: 1.7, kx: 0.04, ky: 0.04, fade: { l: 30, r: 30, t: 25, b: 40 } },
-    { x: 0, y: 330, w: 170, h: 300, cell: [10, 6], amp: 1.8, v: 0.9, sp: 1.6, kx: 0.03, ky: 0.04, fade: { l: 0, r: 50, t: 50, b: 90 } },
-    { x: 0, y: 700, w: 300, h: 241, cell: [10, 6], amp: 1.6, v: 0.8, sp: 1.8, kx: 0.03, ky: 0.05, fade: { l: 0, r: 60, t: 40, b: 0 } },
-    { x: 1480, y: 780, w: 192, h: 161, cell: [10, 6], amp: 2, v: 1, sp: 1.7, kx: 0.03, ky: 0.05, fade: { l: 50, r: 0, t: 40, b: 0 } },
-    { x: 560, y: 0, w: 1112, h: 120, cell: [32, 6], amp: 5, v: 0.6, sp: 0.3, kx: 0.004, ky: 0.02, fade: { l: 60, r: 0, t: 0, b: 45 } },
-    { x: 1010, y: 450, w: 662, h: 485, cell: [24, 6], amp: 3.2, v: 0.7, sp: 1.4, kx: 0.012, ky: 0.08, fade: { l: 40, r: 0, t: 30, b: 0 },
-      holes: [[1350, 585, 175, 150], [1068, 637, 80, 40], [1050, 563, 65, 25], [1490, 778, 95, 40], [1225, 880, 70, 35], [1655, 690, 40, 30], [1020, 850, 150, 100], [1600, 900, 150, 90]] }
-  ];
-  var warpLayer = null, wctx = null, fcount = 0;
-  function ramp(d, len) { if (!len) return 1; var s = clamp(d / len, 0, 1); return s * s * (3 - 2 * s); }
-  function buildWarps() {
-    warpLayer = document.createElement('canvas'); warpLayer.width = W; warpLayer.height = H;
-    wctx = warpLayer.getContext('2d');
-    WARPS.forEach(function (R) {
-      var c = document.createElement('canvas'); c.width = R.w; c.height = R.h;
-      var g = c.getContext('2d');
-      g.drawImage(img, R.x, R.y, R.w, R.h, 0, 0, R.w, R.h);
-      g.globalCompositeOperation = 'destination-in';
-      var f = R.fade, e = 12, gx = g.createLinearGradient(0, 0, R.w, 0);
-      gx.addColorStop(0, f.l ? 'rgba(0,0,0,0)' : '#000'); gx.addColorStop(Math.min(e / R.w, 0.5), '#000');
-      gx.addColorStop(Math.max(1 - e / R.w, 0.5), '#000'); gx.addColorStop(1, f.r ? 'rgba(0,0,0,0)' : '#000');
-      g.fillStyle = gx; g.fillRect(0, 0, R.w, R.h);
-      var gy = g.createLinearGradient(0, 0, 0, R.h);
-      gy.addColorStop(0, f.t ? 'rgba(0,0,0,0)' : '#000'); gy.addColorStop(Math.min(e / R.h, 0.5), '#000');
-      gy.addColorStop(Math.max(1 - e / R.h, 0.5), '#000'); gy.addColorStop(1, f.b ? 'rgba(0,0,0,0)' : '#000');
-      g.fillStyle = gy; g.fillRect(0, 0, R.w, R.h);
-      g.globalCompositeOperation = 'destination-out';
-      (R.holes || []).forEach(function (hl) {
-        g.save(); g.translate(hl[0] - R.x, hl[1] - R.y); g.scale(hl[2], hl[3]);
-        var rg = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-        rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(0.7, 'rgba(0,0,0,1)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = rg; g.fillRect(-1, -1, 2, 2); g.restore();
-      });
-      R.cv = c;
+  /* ---------- frame ---------- */
+  function update(t, dt) {
+    uTime.value = t;
+    uGust.value = 0.8 + 0.2 * Math.sin(t * 0.45) + 0.1 * Math.sin(t * 1.1 + 1);
+
+    // camera drifts on its own and follows the pointer
+    var ix = Math.sin(t * 0.17) * 0.55, iy = Math.cos(t * 0.13) * 0.4;
+    cam.x += (target.x * 0.8 + ix - cam.x) * 0.06;
+    cam.y += (target.y * 0.8 + iy - cam.y) * 0.06;
+
+    // boat
+    if (boatGroup) {
+      boatGroup.rotation.z = 0.018 * Math.sin(t * 1.05) + 0.006 * Math.sin(t * 2.3);
+      boatGroup.userBob = 2.2 * Math.sin(t * 1.3);
+      boatGroup.userSway = 1.5 * Math.sin(t * 0.8);
+    }
+
+    // birds
+    birds.forEach(function (b) {
+      b.x += b.vx * dt; if (b.x < -60) b.x = W + 60;
+      var by = b.y + Math.sin(t * 0.8 + b.ph) * 5;
+      var ang = 0.34 * Math.sin(t * b.fl * 2.0 + b.ph) + 0.04;
+      b.L.rotation.z = -ang; b.R.rotation.z = ang;
+      b.part.x = b.x; b.part.y = -by;
     });
-  }
-  function updateWarps(t) {
-    wctx.clearRect(0, 0, W, H);
-    wctx.imageSmoothingEnabled = false;
-    var gust = 0.8 + 0.2 * Math.sin(t * 0.45) + 0.1 * Math.sin(t * 1.1 + 1);
-    WARPS.forEach(function (R) {
-      var cw = R.cell[0], ch = R.cell[1], f = R.fade;
-      for (var sy = 0; sy < R.h; sy += ch) {
-        for (var sx = 0; sx < R.w; sx += cw) {
-          var mx = sx + cw / 2, my = sy + ch / 2;
-          var env = ramp(mx, f.l) * ramp(R.w - mx, f.r) * ramp(my, f.t) * ramp(R.h - my, f.b);
-          if (env < 0.02) continue;
-          var cx = R.x + mx, cy = R.y + my;
-          var u = R.amp * gust * env * Math.sin(t * R.sp + cx * R.kx + cy * R.ky);
-          var v = R.v * gust * env * Math.cos(t * R.sp * 0.8 + cx * R.kx * 0.7 + cy * R.ky * 1.3);
-          wctx.drawImage(R.cv, sx, sy, Math.min(cw, R.w - sx), Math.min(ch, R.h - sy), Math.round(R.x + sx + u), Math.round(R.y + sy + v), Math.min(cw, R.w - sx), Math.min(ch, R.h - sy));
-        }
+
+    // beams of the lighthouse: two opposite beams turning
+    var phi = t * 0.5;
+    beams.forEach(function (bm) {
+      var c = Math.cos(phi + bm.off);
+      bm.m.scale.set(760 * c, 80, 1);
+      bm.u.intensity.value = 0.17 * Math.pow(Math.abs(c), 1.6);
+    });
+
+    // glows flicker
+    glows.forEach(function (g) {
+      var f = 1 + 0.18 * Math.sin(t * g.f + g.ph) + 0.08 * Math.sin(t * g.f * 2.7 + g.ph * 2.0);
+      g.u.intensity.value = g.base * f;
+    });
+
+    // fireflies
+    if (flies) {
+      for (var i = 0; i < flies.n; i++) {
+        var it = flies.items[i];
+        flies.pos[i * 3] = it.ax + Math.sin(t * it.sx + it.ph) * it.rx + Math.sin(t * it.sx * 2.3 + it.ph) * 6;
+        flies.pos[i * 3 + 1] = -(it.ay + Math.cos(t * it.sy + it.ph) * it.ry);
       }
-    });
-  }
-
-  var puffs = [], nextPuff = 0;
-
-  var lights = [
-    [208, 540, 46, 1], [280, 541, 46, 1], [408, 458, 44, 1], [222, 452, 38, 1],
-    [392, 574, 34, 1.3], [468, 546, 30, 1.3], [610, 590, 52, 1.5], [688, 240, 46, 1.2]
-  ];
-
-  function draw(now) {
-    var t = now / 1000;
-    ctx.clearRect(0, 0, W, H);
-    ctx.imageSmoothingEnabled = false;
-    if (fcount++ % 3 === 0) updateWarps(t);
-    ctx.drawImage(warpLayer, 0, 0);
-
-    // birds: the two wings swing about the body
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    birds.forEach(function (b, i) {
-      b.x += b.vx / 60; if (b.x < -60) b.x = W + 60;
-      var bx = BIRD_BOXES[i], w = bx[2], h = bx[3], half = Math.floor(w / 2);
-      var spr = P.birds[i], by = b.y + Math.sin(t * 0.8 + b.ph) * 5;
-      var ang = 0.30 * Math.sin(t * b.fl * 2 + b.ph) - 0.05;
-      var px = b.x, py = by;
-      ctx.save(); ctx.translate(px, py);
-      ctx.save(); ctx.rotate(ang);
-      ctx.drawImage(spr, 0, 0, half, h, -half, -h * 0.65, half, h);
-      ctx.restore();
-      ctx.save(); ctx.rotate(-ang);
-      ctx.drawImage(spr, half, 0, w - half, h, 0, -h * 0.65, w - half, h);
-      ctx.restore();
-      ctx.restore();
-    });
-
-    // flag: ripples travel along it, still fixed to the pole
-    var fb = FLAG_BOX;
-    for (var i = 0; i < fb[2]; i++) {
-      var k = i / (fb[2] - 1);
-      var dy = (Math.sin(t * 3.0 - i * 0.14) * 3.2 + Math.sin(t * 1.7 - i * 0.07) * 1.2) * k;
-      ctx.drawImage(P.flag, i, 0, 1, fb[3], fb[0] + i, fb[1] + dy, 1, fb[3]);
+      flies.g.attributes.position.needsUpdate = true;
     }
 
-    ctx.imageSmoothingEnabled = false;
-    // boat: bob on the swell
-    var bob = Math.round(Math.sin(t * 1.3) * 1.2) * 3;
-    var sway = Math.round(Math.sin(t * 0.9 + 1) * 1.4);
-    ctx.drawImage(boatPatch, 1225, 465);
-    ctx.drawImage(boatSpr, 1225 + sway, 465 + bob);
-
-    // mist drifting over the water
-    mist.forEach(function (m) {
-      m.x += m.v / 60;
-      if (m.v > 0 && m.x - m.w > W) m.x = 900 - m.w;
-      if (m.v < 0 && m.x + m.w < 900) m.x = W + m.w;
-      ctx.save();
-      ctx.translate(m.x, m.y); ctx.scale(m.w / m.h, 1);
-      var g = ctx.createRadialGradient(0, 0, 0, 0, 0, m.h);
-      g.addColorStop(0, 'rgba(240,232,222,' + m.a + ')');
-      g.addColorStop(1, 'rgba(240,232,222,0)');
-      ctx.fillStyle = g; ctx.fillRect(-m.h, -m.h, m.h * 2, m.h * 2);
-      ctx.restore();
-    });
-
-    // glints on the water
-    glints.forEach(function (g, k) {
-      g.ph += g.sp / 60;
-      var a = Math.sin(g.ph);
-      if (a < 0) { if (a > -0.02) glints[k] = newGlint(false); return; }
-      ctx.fillStyle = 'rgba(255,242,218,' + (a * 0.32).toFixed(3) + ')';
-      ctx.fillRect(g.x, g.y, g.w, 4);
-    });
-
-    // leaves carried off by the wind
-    var wind = 0.8 + 0.5 * Math.sin(t * 0.5) + 0.3 * Math.sin(t * 1.3 + 2);
-    leaves.forEach(function (l, k) {
-      l.t += 1 / 60;
-      l.y += (l.vy + Math.sin(l.t * l.sf * 1.7 + l.ph) * 8) / 60;
-      l.x += (l.vx * wind + Math.cos(l.t * l.sf + l.ph) * l.sw) / 60;
-      if (l.y > 900 || l.x > 1720) { leaves[k] = newLeaf(false); return; }
-      ctx.globalAlpha = clamp(Math.min(l.t * 1.5, (1700 - l.x) / 120), 0, 1);
-      ctx.fillStyle = l.c;
-      var x = Math.round(l.x / 4) * 4, y = Math.round(l.y / 4) * 4;
-      var turn = Math.floor(l.t * 2.4 + l.ph) % 3;
-      if (turn === 0) ctx.fillRect(x, y, 8, 4);
-      else if (turn === 1) ctx.fillRect(x, y, 4, 8);
-      else ctx.fillRect(x, y, 4, 4);
-      ctx.fillStyle = '#5b4328';
-      ctx.fillRect(turn === 1 ? x : x + 4, turn === 1 ? y + 4 : y, 4, 4);
-      ctx.globalAlpha = 1;
-    });
-
-    // chimney smoke
-    if (now > nextPuff) {
-      puffs.push({ x: 306 + rnd(-3, 3), y: 290, t: 0, vx: rnd(5, 10) });
-      nextPuff = now + 1100;
+    // smoke
+    if (smoke) {
+      for (var s = 0; s < smoke.n; s++) {
+        var sm = smoke.items[s];
+        sm.t += dt; if (sm.t > 9) { sm.t = 0; sm.vx = rnd(5, 11); sm.ox = rnd(-3, 3); }
+        var k = sm.t / 9;
+        smoke.pos[s * 3] = 306 + sm.ox + sm.vx * sm.t * 0.8 + Math.sin(sm.t * 1.3) * 5;
+        smoke.pos[s * 3 + 1] = -(290 - sm.t * 19);
+        smoke.size[s] = 16 + k * 70;
+        smoke.alpha[s] = 0.22 * Math.sin(Math.PI * clamp(k, 0, 1));
+      }
+      smoke.g.attributes.position.needsUpdate = true;
+      smoke.g.attributes.aSize.needsUpdate = true; smoke.g.attributes.aAlpha.needsUpdate = true;
     }
-    puffs = puffs.filter(function (p) { return p.t < 6; });
-    puffs.forEach(function (p) {
-      p.t += 1 / 60; p.y -= 18 / 60; p.x += (p.vx + Math.sin(p.t * 1.4) * 3) / 60;
-      var rad = 10 + p.t * 5, a = 0.2 * Math.sin(Math.PI * Math.min(p.t / 6, 1));
-      var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
-      g.addColorStop(0, 'rgba(246,240,232,' + a.toFixed(3) + ')'); g.addColorStop(1, 'rgba(246,240,232,0)');
-      ctx.fillStyle = g; ctx.fillRect(p.x - rad, p.y - rad, rad * 2, rad * 2);
-    });
 
-    // warm light: sun glow and flickering windows and lanterns
-    ctx.globalCompositeOperation = 'lighter';
-    lights.forEach(function (L, k) {
-      var fl = 0.20 + 0.08 * Math.sin(t * 3.1 * L[3] + k * 2.1) + 0.05 * Math.sin(t * 7.3 + k);
-      var g = ctx.createRadialGradient(L[0], L[1], 0, L[0], L[1], L[2]);
-      g.addColorStop(0, 'rgba(255,196,110,' + fl.toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,196,110,0)');
-      ctx.fillStyle = g; ctx.fillRect(L[0] - L[2], L[1] - L[2], L[2] * 2, L[2] * 2);
-    });
-    ctx.globalCompositeOperation = 'source-over';
+    // leaves
+    if (leaves) {
+      var wind = 0.8 + 0.5 * Math.sin(t * 0.5) + 0.3 * Math.sin(t * 1.3 + 2);
+      for (var l = 0; l < leaves.n; l++) {
+        var lf = leaves.items[l];
+        lf.t += dt;
+        lf.y += (lf.vy + Math.sin(lf.t * lf.sf * 1.7 + lf.ph) * 8) * dt;
+        lf.x += (lf.vx * wind + Math.cos(lf.t * lf.sf + lf.ph) * lf.sw) * dt;
+        if (lf.y > 900 || lf.x > 1720) { leaves.items[l] = lf = newLeaf(false); }
+        leaves.pos[l * 3] = lf.x; leaves.pos[l * 3 + 1] = -lf.y;
+        leaves.size[l] = 4 + 3 * Math.abs(Math.sin(lf.t * 3.0 + lf.ph));
+        leaves.alpha[l] = clamp(Math.min(lf.t * 1.5, (1700 - lf.x) / 120), 0, 1);
+      }
+      leaves.g.attributes.position.needsUpdate = true;
+      leaves.g.attributes.aSize.needsUpdate = true; leaves.g.attributes.aAlpha.needsUpdate = true;
+    }
 
-    requestAnimationFrame(draw);
   }
 
-  var boatSpr = new Image(), boatPatch = new Image();
-  function start() {
-    boatSpr.src = 'boat.png'; boatPatch.src = 'boatpatch.png';
-    var jobs = [loadImg('flag.png')].concat(BIRD_BOXES.map(function (_, i) { return loadImg('bird' + i + '.png'); }));
-    Promise.all(jobs.concat([new Promise(function (r) { boatSpr.onload = r; boatSpr.onerror = r; }), new Promise(function (r) { boatPatch.onload = r; boatPatch.onerror = r; })]))
-      .then(function (r) { buildWarps(); P.flag = r[0]; P.birds = r.slice(1, 1 + BIRD_BOXES.length); requestAnimationFrame(draw); });
+  function applyParallax() {
+    parts.forEach(function (p) {
+      var k = kOf(p.k);
+      p.o.position.x = p.x - cam.x * k;
+      p.o.position.y = p.y + cam.y * k * 0.5;
+    });
+    if (boatGroup) { boatGroup.position.y += boatGroup.userBob || 0; boatGroup.position.x += boatGroup.userSway || 0; }
   }
-  if (img.complete && img.naturalWidth) start();
-  else img.addEventListener('load', start);
+
+  var last = 0;
+  function renderFrame() { renderer.render(scene, camera); }
+  function loop(now) {
+    var t = now / 1000, dt = Math.min(t - last, 0.1); last = t;
+    update(t, dt); applyParallax(); renderFrame();
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- load and start ---------- */
+  var jobs = [getJSON('layers.json'), getJSON('sprites.json')];
+  Promise.all(jobs).then(function (r) {
+    var meta = r[0], spr = r[1];
+    if (!meta) return;
+    var pending = [];
+    var layers = meta.map(function (m) {
+      var L = { i: m.i, x: m.x, y: m.y, w: m.w, h: m.h, t: null, m: null };
+      pending.push(tex('layer' + m.i + '.png').then(function (t) { L.t = t; }));
+      if (m.mask) pending.push(tex(m.mask).then(function (t) { L.m = t; }));
+      return L;
+    });
+    var birdTex = [];
+    var sprites = { birds: spr ? spr.birds : [], flag: spr ? spr.flag : null, flagTex: null, boatTex: null };
+    for (var i = 0; i < sprites.birds.length; i++) (function (i) { pending.push(tex('bird' + i + '.png').then(function (t) { birdTex[i] = t; })); })(i);
+    pending.push(tex('flag.png').then(function (t) { sprites.flagTex = t; }));
+    pending.push(tex('boat.png').then(function (t) { sprites.boatTex = t; }));
+    return Promise.all(pending).then(function () {
+      build(layers, birdTex, sprites);
+      resize();
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(stage);
+      else window.addEventListener('resize', resize);
+      if (reduce) {
+        update(0, 0); applyParallax(); renderFrame();
+      } else {
+        running = true; requestAnimationFrame(loop);
+      }
+      bgImg.style.opacity = '0';
+    });
+  }).catch(function () { /* the flat picture stays */ });
 })();
 </script>
