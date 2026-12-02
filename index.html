@@ -13,6 +13,7 @@
     --glow: #f7c98a;
     --card: rgba(34, 25, 19, 0.94);
     --card-edge: #8a6a47;
+    --line: rgba(245, 221, 183, .18);
     --font-display: "Pixelify Sans", "Courier New", monospace;
     --font-poem: "Cormorant Garamond", Georgia, "Times New Roman", serif;
     color-scheme: dark;
@@ -28,6 +29,8 @@
     flex-direction: column;
     align-items: center;
     gap: 10px;
+    margin: 0;
+    font-family: var(--font-poem);
   }
   .frame {
     width: min(100%, calc((100vh - 96px) * 1.7769));
@@ -42,6 +45,10 @@
     gap: 12px;
     flex-wrap: wrap;
   }
+  .masthead { display: flex; align-items: center; gap: 13px; }
+  .mark { width: 32px; height: 32px; display:grid; place-items:center; border:1px solid var(--line); border-radius:50%; color:var(--glow); font-size:18px; box-shadow:0 0 20px rgba(247,201,138,.12); }
+  .title-wrap { display:grid; gap:2px; }
+  .eyebrow { margin:0; color:#9b8061; font:600 9px/1 var(--font-display); letter-spacing:.22em; text-transform:uppercase; }
   h1 {
     margin: 0;
     font: 600 20px/1.2 var(--font-display);
@@ -62,9 +69,19 @@
     max-width: 100%;
     background: #2a2018;
     border: 3px solid #3a2b20;
-    box-shadow: 0 0 0 3px #0d0907, 0 18px 50px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 0 0 3px #0d0907, 0 18px 50px rgba(0, 0, 0, 0.55), 0 0 80px rgba(245, 164, 83, .07);
     overflow: hidden;
   }
+  .stage::after { content:""; position:absolute; inset:0; pointer-events:none; border:1px solid rgba(255,235,197,.12); z-index:2; }
+  .frame:fullscreen { width:100vw; height:100vh; padding:12px; box-sizing:border-box; gap:8px; background:var(--ground); }
+  .frame:fullscreen .stage { flex:1; min-height:0; aspect-ratio:auto; max-width:none; border:0; box-shadow:none; background:#17110d; }
+  .controls { display:flex; align-items:center; gap:7px; }
+  .control { min-height:34px; padding:0 11px; border:1px solid var(--line); border-radius:3px; background:rgba(34,25,19,.72); color:var(--ink-soft); font:500 11px var(--font-display); letter-spacing:.04em; cursor:pointer; transition:color .2s,border-color .2s,background .2s; }
+  .control:hover,.control:focus-visible { color:var(--glow); border-color:var(--card-edge); background:#2a2018; }
+  .control:focus-visible { outline:2px solid var(--glow); outline-offset:3px; }
+  .control.primary { color:var(--glow); }
+  .scene-note { display:flex; justify-content:space-between; align-items:center; gap:12px; color:#8e7a64; font:italic 14px/1.2 var(--font-poem); }
+  .scene-note span:last-child { font:10px var(--font-display); letter-spacing:.14em; text-transform:uppercase; color:#705d49; }
   .stage img, .stage canvas {
     position: absolute; inset: 0; width: 100%; height: 100%;
     display: block; max-width: none;
@@ -116,7 +133,13 @@
     .tip { padding: 9px 12px 11px; }
     .tip h2 { font-size: 12px; }
     .tip p { font-size: 15px; }
+    .controls { width:100%; }
+    .control { flex:1; padding-inline:6px; font-size:10px; }
+    header { align-items:center; }
+    .hint { width:100%; }
+    .scene-note { font-size:12px; }
   }
+  @media (max-height: 560px) and (min-width: 700px) { body { padding-block:7px; gap:6px; } .frame { width:min(100%,calc((100vh - 118px) * 1.7769)); gap:6px; } }
   @media (prefers-reduced-motion: reduce) {
     .tip { transition: none; }
   }
@@ -124,9 +147,10 @@
 
 <div class="frame">
 <header>
-  <h1>LANTERN COVE</h1>
-  <p class="hint">Hover over the lighthouse, the oak, the cottage or the boat.</p>
+  <div class="masthead"><span class="mark" aria-hidden="true">✦</span><div class="title-wrap"><p class="eyebrow">A story in the fading light</p><h1>LANTERN COVE</h1></div></div>
+  <div class="controls" aria-label="Scene controls"><button class="control primary" id="wander" type="button">✦ &nbsp;Surprise me</button><button class="control" id="motion" type="button" aria-pressed="true">Ⅱ &nbsp;Pause motion</button><button class="control" id="fullscreen" type="button" aria-label="Enter fullscreen">⛶</button></div>
 </header>
+<p class="hint">A little cove at the edge of day. Find a place that calls to you.</p>
 
 <main class="stage" id="stage">
   <img id="bg" src="scene.png" alt="A pixel-art coastal sunset with a cottage, a lighthouse, an old oak, a sailboat and a distant castle" width="1672" height="941">
@@ -142,6 +166,7 @@
 
   <div class="tip" id="tip" role="tooltip" aria-live="polite"><h2></h2><p></p></div>
 </main>
+<div class="scene-note"><span>Tap or hover over a place to hear its story</span><span>Seven stories · one quiet evening</span></div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -206,6 +231,11 @@
     spots.forEach(function (s) { s.classList.remove('on'); });
     tip.classList.remove('show');
   }
+
+  document.getElementById('wander').addEventListener('click', function () {
+    var options = spots.filter(function (s) { return !current || s !== current; });
+    pinned = true; show(options[Math.floor(Math.random() * options.length)]);
+  });
 
   spots.forEach(function (s) {
     s.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { pinned = false; show(s); } });
@@ -449,6 +479,28 @@
   var glows = [], birds = [], leaves = null, flies = null, smoke = null, beams = [];
   var boatGroup = null, flagMat = null;
   var running = false;
+  var motionEnabled = !reduce;
+  var motionButton = document.getElementById('motion');
+  function syncMotionButton() {
+    motionButton.setAttribute('aria-pressed', motionEnabled ? 'true' : 'false');
+    motionButton.innerHTML = motionEnabled ? 'Ⅱ &nbsp;Pause motion' : '▶ &nbsp;Play motion';
+  }
+  syncMotionButton();
+  motionButton.addEventListener('click', function () {
+    motionEnabled = !motionEnabled; syncMotionButton();
+    if (motionEnabled) { running = true; last = 0; requestAnimationFrame(loop); }
+    else { running = false; update(0, 0); applyParallax(); renderFrame(); }
+  });
+  var fullscreenButton = document.getElementById('fullscreen');
+  var frame = document.querySelector('.frame');
+  fullscreenButton.addEventListener('click', function () {
+    if (!document.fullscreenElement) { if (frame.requestFullscreen) frame.requestFullscreen(); }
+    else if (document.exitFullscreen) document.exitFullscreen();
+  });
+  document.addEventListener('fullscreenchange', function () {
+    fullscreenButton.setAttribute('aria-label', document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen');
+    setTimeout(resize, 60);
+  });
 
   /* ---------- build ---------- */
   var LAYER_KIND = [3, 0, 1, 2, 1, 0, 1];
@@ -675,6 +727,7 @@
   var last = 0;
   function renderFrame() { renderer.render(scene, camera); }
   function loop(now) {
+    if (!motionEnabled) return;
     var t = now / 1000, dt = Math.min(t - last, 0.1); last = t;
     update(t, dt); applyParallax(); renderFrame();
     requestAnimationFrame(loop);
@@ -702,7 +755,7 @@
       resize();
       if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(stage);
       else window.addEventListener('resize', resize);
-      if (reduce) {
+      if (!motionEnabled) {
         update(0, 0); applyParallax(); renderFrame();
       } else {
         running = true; requestAnimationFrame(loop);
