@@ -1,13 +1,19 @@
-"""Split the painted sun and reflection into assets the scene can animate."""
+"""Remove the painted sun from the sky plate and the painted sun path from the sea plate, so the scene can animate both.
+
+Requires numpy, scipy and pillow.
+"""
 from pathlib import Path
 import math
 
+import numpy as np
 from PIL import Image, ImageFilter
+from scipy import ndimage as ndi
 
 
 ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "assets"
 SUN_X, SUN_Y = 1133, 285
-SOURCE = Image.open(ROOT / "scene.png").convert("RGBA")
+SOURCE = Image.open(ASSETS / "scene.png").convert("RGBA")
 FILL = SOURCE.filter(ImageFilter.GaussianBlur(18)).load()
 
 
@@ -44,55 +50,77 @@ def clean_sun(image, world_x0=0, world_y0=0):
     return image
 
 
-# Sky cutout with the same patch; origin is (-26, -26) in layers.json.
-sky = Image.open(ROOT / "layer0.png").convert("RGBA")
-clean_sun(sky, -26, -26).save(ROOT / "layer0-dynamic.png", optimize=True)
+def smoothstep(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
 
-# Draw a clean pixel-edged solar disk. The original disk intersects the painted
-# horizon and reflection, so a rectangular crop inevitably drags scenery along.
-sun = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
-sp = sun.load()
-palette = [(255, 226, 174), (255, 236, 193), (255, 245, 215), (255, 250, 230)]
-for y in range(128):
-    for x in range(128):
-        # Quantized coordinates keep the edge crisp at the scene's pixel scale.
-        qx, qy = (x // 2) * 2 + 1, (y // 2) * 2 + 1
-        radius = math.hypot(qx - 64, qy - 64)
-        if radius <= 49:
-            band = 0 if radius > 42 else 1 if radius > 31 else 2 if radius > 18 else 3
-            sp[x, y] = palette[band] + (255,)
-sun.save(ROOT / "sun.png", optimize=True)
 
-# Remove the original vertical sun path from the water plate. The shader draws
-# a moving, wave-broken reflection over this clean water texture.
-sea = Image.open(ROOT / "layer3.png").convert("RGBA")
-sea_src, sea_out = sea.load(), sea.load()
-sea_x0, sea_y0 = 811, 350
-for py in range(sea.height):
-    wy = py + sea_y0
-    spread = 24.0 + max(wy - 352.0, 0.0) * 0.11
-    for px in range(max(0, SUN_X - round(spread * 1.2) - sea_x0), min(sea.width, SUN_X + round(spread * 1.2) - sea_x0 + 1)):
-        wx = px + sea_x0
-        dx = wx - SUN_X
-        source_offset = round(spread * 1.35 + 10.0)
-        left_x = SUN_X - source_offset - sea_x0
-        right_x = SUN_X + source_offset - sea_x0
-        left_x = max(0, min(sea.width - 1, left_x))
-        right_x = max(0, min(sea.width - 1, right_x))
-        left, right = sea_src[left_x, py], sea_src[right_x, py]
-        amount = 0.92 * (1.0 - smooth(spread * 0.66, spread * 1.12, abs(dx)))
-        if amount <= 0:
-            continue
-        old = sea_src[px, py]
-        left_ok, right_ok = left[3] > 127, right[3] > 127
-        if left_ok and right_ok:
-            water = tuple((left[c] + right[c]) * 0.5 for c in range(3))
-        elif left_ok:
-            water = left[:3]
-        elif right_ok:
-            water = right[:3]
-        else:
-            continue
-        # Remove only the added warm brightness. Retain the local wave texture.
-        sea_out[px, py] = tuple(round(max(0, old[c] - max(0, old[c] - water[c]) * amount)) for c in range(3)) + (old[3],)
-sea.save(ROOT / "layer3-dynamic.png", optimize=True)
+def clean_sky():
+    """Write layer0-dynamic.png; the sky cutout's origin is (-26, -26) in layers.json."""
+    sky = Image.open(ASSETS / "layer0.png").convert("RGBA")
+    cleaned = clean_sun(sky, -26, -26)
+    target = ASSETS / "layer0-dynamic.png"
+    if target.exists():
+        old = np.asarray(Image.open(target).convert("RGBA"))
+        if np.array_equal(old, np.asarray(cleaned)):
+            return  # pixel-identical: keep the committed bytes
+    cleaned.save(target, optimize=True)
+
+
+def clean_sea_path():
+    """Flatten the painted sun path in layer3.png into plain water (flat-field correction).
+
+    The illumination under the path is replaced by an interpolation of the water on either
+    side, so the wave texture stays but the added glow goes. Writes layer3-clean.png.
+    """
+    x0, y0 = 811, 350  # layer3 origin in world space
+    plate = np.asarray(Image.open(ASSETS / "layer3.png").convert("RGBA")).astype(np.float32)
+    rgb, a = plate[..., :3], plate[..., 3] / 255
+    h, w = a.shape
+    lum = .299 * rgb[..., 0] + .587 * rgb[..., 1] + .114 * rgb[..., 2]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    wy, wx = yy + y0, xx + x0
+
+    # Water weight: bright-ish opaque pixels (dark rocks stay out of the illumination estimate).
+    rowmed = np.array([np.median(lum[y][a[y] > .5]) if (a[y] > .5).sum() > 20 else 0 for y in range(h)], np.float32)
+    wm = ((a > .5) & (lum > rowmed[:, None] * 0.72)).astype(np.float32)
+
+    def wblur(img, sx, sy):
+        num = ndi.gaussian_filter(img * wm, (sy, sx))
+        den = ndi.gaussian_filter(wm, (sy, sx))
+        return num / np.maximum(den, 1e-4)
+
+    # Illumination estimate: wide horizontally, short vertically (water texture is horizontal).
+    blur = np.stack([wblur(rgb[..., c], 9, 3) for c in range(3)], -1)
+    blur_l = .299 * blur[..., 0] + .587 * blur[..., 1] + .114 * blur[..., 2]
+
+    # Reference illumination without the sun path: interpolate across the band per row.
+    spread = 24.0 + np.maximum(wy - 352.0, 0) * 0.11
+    half = spread * 1.55 + 14
+    ref = np.zeros_like(blur)
+    for y in range(h):
+        hw = half[y, 0]
+        xl = int(np.clip(SUN_X - hw - x0, 0, w - 1))
+        xr = int(np.clip(SUN_X + hw - x0, 0, w - 1))
+        # Median of a short window just outside each side of the band.
+        left = np.median(blur[y, max(0, xl - 12):xl + 1], 0)
+        right = np.median(blur[y, xr:min(w, xr + 13)], 0)
+        t = np.clip((xx[y] - xl) / max(1, xr - xl), 0, 1)[:, None]
+        ref[y] = left * (1 - t) + right * t
+    ref_l = .299 * ref[..., 0] + .587 * ref[..., 1] + .114 * ref[..., 2]
+
+    band = 1 - smoothstep(0.82, 1.0, np.abs(wx - SUN_X) / half)
+    gain = np.minimum(1.0, ref_l / np.maximum(blur_l, 1))
+    tint = (ref / np.maximum(ref_l[..., None], 1)) / np.maximum(blur / np.maximum(blur_l[..., None], 1), 1e-3)
+    out = rgb * (gain[..., None] * tint)
+    # Clamp sparkle peaks to the brightness of the surrounding water.
+    out = np.minimum(out, ref * 1.18 + 6)
+    k = band[..., None] * (a[..., None] > 0)
+    res = rgb * (1 - k) + out * k
+    res = np.concatenate([res.clip(0, 255), plate[..., 3:4]], -1).astype(np.uint8)
+    Image.fromarray(res, "RGBA").save(ASSETS / "layer3-clean.png", optimize=True)
+
+
+if __name__ == "__main__":
+    clean_sky()
+    clean_sea_path()

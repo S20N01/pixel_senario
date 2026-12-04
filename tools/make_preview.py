@@ -6,9 +6,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "assets"
 SIZE = (640, 360)
 FRAMES = 36
-BASE = Image.open(ROOT / "scene.png").convert("RGB").resize(SIZE, Image.Resampling.LANCZOS)
+BASE = Image.open(ASSETS / "scene.png").convert("RGB").resize(SIZE, Image.Resampling.LANCZOS)
 SANS = "/usr/share/fonts/google-noto/NotoSans-Regular.ttf"
 SERIF = "/usr/share/fonts/google-noto/NotoSerif-Regular.ttf"
 
@@ -90,7 +91,7 @@ rgb_frames = [frame_at(i).convert("RGB") for i in range(FRAMES)]
 palette = BASE.quantize(colors=128, method=Image.Quantize.MEDIANCUT)
 frames = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in rgb_frames]
 frames[0].save(
-    ROOT / "lantern-cove.gif",
+    ASSETS / "lantern-cove.gif",
     save_all=True,
     append_images=frames[1:],
     duration=90,

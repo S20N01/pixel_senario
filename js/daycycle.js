@@ -1,0 +1,83 @@
+// Pure time-of-day model: d in [0,1) -> grading, sun, moon, lamp groups, birds and clock.
+export const CYCLE_SECONDS = 210;
+
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export function ss(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+
+// Flat key layout: mul(3) add(3) sat skyTop skyHz(3) fogTint(3) fogA pool lampTint stars flies refl bloomThr bloomAmt vignette night
+const DAY = [1, 1, 1, 0, 0, 0, 1.00, 1.00, 0, 0, 0, .95, .92, .88, 1.00, 0.00, 0, 0, .15, 1, .86, .30, .22, 0];
+const KEYS = [
+  [0.00, DAY],
+  [0.12, DAY],
+  [0.22, [1.06, .93, .80, .01, 0, 0, 1.12, .95, .06, .02, 0, 1, .86, .72, 1.00, .10, .2, 0, .35, .55, .84, .38, .28, .05]],
+  [0.31, [.62, .56, .68, .02, .012, .035, .85, .82, .10, .045, .03, .62, .58, .70, .92, .45, .6, .35, .8, 0, .62, .60, .36, .5]],
+  [0.40, [.30, .34, .50, .008, .012, .03, .55, .75, .02, .03, .06, .34, .38, .52, .82, .90, 1, 1, 1, 0, .45, .90, .44, 1]],
+  [0.64, [.30, .34, .50, .008, .012, .03, .55, .75, .02, .03, .06, .34, .38, .52, .82, .90, 1, 1, 1, 0, .45, .90, .44, 1]],
+  [0.74, [.44, .43, .60, .016, .010, .04, .65, .85, .08, .04, .08, .46, .45, .62, .90, .65, .8, .4, .4, 0, .55, .70, .40, .7]],
+  [0.82, [.98, .82, .80, .04, 0, .02, 1.05, .95, .10, .05, .03, 1, .82, .80, 1.00, .12, .2, 0, .1, .5, .82, .40, .28, .1]],
+  [0.90, DAY],
+  [1.00, DAY],
+];
+
+const CLOCK = [[0, 18 * 60 + 42], [0.12, 19 * 60 + 10], [0.27, 19 * 60 + 58], [0.34, 20 * 60 + 40], [0.52, 24 * 60],
+  [0.64, 26 * 60 + 30], [0.74, 28 * 60 + 50], [0.82, 29 * 60 + 40], [0.90, 30 * 60 + 30], [1, 42 * 60 + 42]];
+
+const LAMP_COLOR = [1.0, 0.72, 0.42];
+
+function clockText(d) {
+  let m = CLOCK[CLOCK.length - 1][1];
+  for (let i = 0; i < CLOCK.length - 1; i++) {
+    const a = CLOCK[i], b = CLOCK[i + 1];
+    if (d >= a[0] && d < b[0]) { m = lerp(a[1], b[1], (d - a[0]) / (b[0] - a[0])); break; }
+  }
+  m = Math.floor(m) % 1440;
+  const h24 = Math.floor(m / 60), mm = m % 60;
+  const h = h24 % 12 === 0 ? 12 : h24 % 12;
+  return h + ':' + (mm < 10 ? '0' : '') + mm + (h24 < 12 ? ' AM' : ' PM');
+}
+
+export function sampleDay(dIn) {
+  const d = ((dIn % 1) + 1) % 1;
+
+  let i = 0;
+  while (i < KEYS.length - 2 && d >= KEYS[i + 1][0]) i++;
+  const k0 = KEYS[i], k1 = KEYS[i + 1];
+  const t = ss(k0[0], k1[0], d);
+  const v = k0[1].map((x, j) => lerp(x, k1[1][j], t));
+
+  const sunY = d < 0.12 ? 285 : d < 0.27 ? lerp(285, 405, ss(0.12, 0.27, d)) : d < 0.78 ? 405 : d < 0.90 ? lerp(405, 285, ss(0.78, 0.90, d)) : 285;
+  const sunVis = d < 0.5 ? 1 - ss(0.25, 0.29, d) : ss(0.77, 0.80, d);
+  const low = clamp((sunY - 285) / 100, 0, 1);
+
+  let moonX = 860, moonY = 335, moonVis = 0, moonPath = 0;
+  if (d >= 0.34 && d <= 0.74) {
+    const s = (d - 0.34) / 0.40;
+    moonX = 860 + 640 * s;
+    moonY = 335 - 240 * Math.sin(Math.PI * s);
+    moonVis = ss(0.33, 0.36, d) * (1 - ss(0.72, 0.75, d));
+    moonPath = moonVis * clamp((335 - moonY) / 60, 0, 1);
+  }
+
+  const pulse = (a, b) => ss(a, a + 0.012, d) * (1 - ss(b, b + 0.012, d));
+
+  return {
+    d,
+    mul: v.slice(0, 3), add: v.slice(3, 6), sat: v[6], skyTop: v[7], skyHz: v.slice(8, 11),
+    fogTint: v.slice(11, 14), fogA: v[14], pool: v[15],
+    lampTint: mix3([1, 1, 1], [1.15, 0.97, 0.74], v[16]), lampColor: LAMP_COLOR.slice(),
+    stars: v[17], flies: v[18], refl: v[19], bloomThr: v[20], bloomAmt: v[21], vignette: v[22], night: v[23],
+    sun: {
+      x: 1133, y: sunY, vis: sunVis,
+      core: mix3([.992, .980, .890], [1, .80, .55], low),
+      rim: mix3([.99, .925, .785], [.96, .62, .40], low),
+      glow: (0.26 + 0.12 * low) * sunVis,
+    },
+    moon: { x: moonX, y: moonY, vis: moonVis, path: moonPath },
+    groups: [1 - pulse(0.50, 0.79), 1, 1, 1, 1 - pulse(0.56, 0.84)],
+    birds: Math.max(1 - ss(0.24, 0.32, d), ss(0.80, 0.88, d)),
+    clock: clockText(d),
+    period: d < 0.14 ? 'Golden hour' : d < 0.28 ? 'Sunset' : d < 0.38 ? 'Dusk' : d < 0.70 ? 'Night' : d < 0.78 ? 'Before dawn' : d < 0.90 ? 'Dawn' : 'Day',
+  };
+}
