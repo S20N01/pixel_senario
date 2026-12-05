@@ -1,5 +1,7 @@
 // The boat's whole day as a pure function of the day phase d (scrubbing and pausing stay consistent).
 // Art px (x right, y down). x, y is the pivot (the sprite's px 125,150); flip 1 = facing left as painted, -1 = facing right.
+import { NIGHT_STAND, DAWN_SIT } from './life.js';   // the figure's seat times come from the walker's own chain, so they cannot drift apart
+
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const e = (u) => u * u * (3 - 2 * u);
@@ -14,19 +16,19 @@ const DOCK = [1192, 826];     // bow just right of the pier's last post
 export function boatAt(d) {
   const night = d < 0.67;            // the evening trip in, or the dawn trip out
   const p = night
-    ? bez(MOOR, [1300, 760], [1250, 826], DOCK, e(clamp((d - 0.440) / 0.048, 0, 1)))
-    : bez(DOCK, [1250, 800], [1330, 720], MOOR, e(clamp((d - 0.853) / 0.042, 0, 1)));
+    ? bez(MOOR, [1300, 760], [1250, 826], DOCK, e(clamp((d - 0.330) / 0.086, 0, 1)))
+    : bez(DOCK, [1250, 800], [1330, 720], MOOR, e(clamp((d - 0.882) / 0.086, 0, 1)));
   if (night) {
     return {
       x: p.x, y: p.y, flip: 1,
-      sail: 1 - ss(0.489, 0.495, d), furl: ss(0.492, 0.496, d), man: 1 - ss(0.497, 0.499, d),
-      wake: ss(0.440, 0.446, d) * (1 - ss(0.482, 0.490, d)), lampOn: 1 - ss(0.506, 0.508, d),
+      sail: 1 - ss(0.418, 0.428, d), furl: ss(0.424, 0.430, d), man: 1 - ss(NIGHT_STAND[0], NIGHT_STAND[1], d),
+      wake: ss(0.330, 0.338, d) * (1 - ss(0.405, 0.418, d)), lampOn: 1 - ss(0.4455, 0.448, d),
     };
   }
   return {
     x: p.x, y: p.y,
-    flip: d < 0.895 ? Math.cos(Math.PI * ss(0.855, 0.861, d)) : -Math.cos(Math.PI * ss(0.895, 0.901, d)),
-    sail: ss(0.847, 0.853, d), furl: 1 - ss(0.847, 0.850, d), man: ss(0.8447, 0.8467, d),
-    wake: ss(0.853, 0.860, d) * (1 - ss(0.888, 0.897, d)), lampOn: ss(0.856, 0.860, d),
+    flip: d < 0.93 ? Math.cos(Math.PI * ss(0.885, 0.893, d)) : -Math.cos(Math.PI * ss(0.968, 0.976, d)),
+    sail: ss(0.872, 0.882, d), furl: 1 - ss(0.872, 0.877, d), man: ss(DAWN_SIT[0], DAWN_SIT[1], d),
+    wake: ss(0.882, 0.892, d) * (1 - ss(0.955, 0.966, d)), lampOn: ss(0.885, 0.890, d),
   };
 }

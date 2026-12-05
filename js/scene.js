@@ -48,7 +48,7 @@ export async function createCove(canvas, { onProgress } = {}) {
   /* ---------- assets ---------- */
   const [meta, spr] = await Promise.all([getJSON('assets/layers.json'), getJSON('assets/sprites.json')]);
   if (!meta || !spr) return null;
-  const urls = new Set(['assets/lights.png', 'assets/sky-open.png', 'assets/flag.png', 'assets/boat-layers.png', 'assets/flower-mask.png', 'assets/layer3-clean.png']);
+  const urls = new Set(['assets/lights.png', 'assets/sky-open.png', 'assets/flag.png', 'assets/boat-layers.png', 'assets/flower-mask.png', 'assets/layer3-clean.png', 'assets/boatman.png']);
   const layerFile = (m) => (m.i === 0 ? 'assets/layer0-dynamic.png' : 'assets/layer' + m.i + '.png');
   meta.forEach((m) => { urls.add(layerFile(m)); if (m.mask) urls.add('assets/' + m.mask); });
   spr.birds.forEach((b, i) => urls.add('assets/bird' + i + '.png'));
@@ -67,6 +67,8 @@ export async function createCove(canvas, { onProgress } = {}) {
     return t;
   }
   const tex = (u) => mkTex(images[u]);
+  const boatmanTex = mkTex(images['assets/boatman.png']);       // pixel art: no smoothing between frames or into the light mask
+  if (boatmanTex) { boatmanTex.minFilter = THREE.NearestFilter; boatmanTex.magFilter = THREE.NearestFilter; }
   const waterPx = readPixels(images['assets/mask3.png']);
   const skyPx = readPixels(images['assets/sky-open.png']);
 
@@ -250,7 +252,7 @@ export async function createCove(canvas, { onProgress } = {}) {
   });
 
   /* ---------- the living cove: boatman, bats, fish, gusts, window silhouettes ---------- */
-  const life = createLife({ THREE, U, S, scene, par, plane, glowMesh, shader, rippleAt, waterAt, kOf, boatPose: boatNow });
+  const life = createLife({ THREE, U, S, scene, par, plane, glowMesh, shader, rippleAt, waterAt, kOf, boatPose: boatNow, boatmanTex });
 
   /* ---------- points: fireflies, smoke, leaves ---------- */
   function points(n, frag, blending, order, k) {
@@ -431,8 +433,8 @@ export async function createCove(canvas, { onProgress } = {}) {
       const dd = Math.abs(day.d - prevD);
       const fwd = (a) => prevD < a && day.d >= a && Math.min(dd, 1 - dd) < 0.01;
       if (fwd(0.52)) { midnight.t0 = t; midnight.left = [1.0, 4.2, 7.5, 10.5]; }
-      if (fwd(0.488)) rippleAt(1113, 840, 0.6);                // the boat bumps the pier
-      if (fwd(0.853)) { const p = boatAt(day.d); rippleAt(p.x, p.y + 22, 0.35); }   // and pushes off
+      if (fwd(0.416)) rippleAt(1113, 840, 0.6);                // the boat bumps the pier
+      if (fwd(0.882)) { const p = boatAt(day.d); rippleAt(p.x, p.y + 22, 0.35); }   // and pushes off
     }
     prevD = day.d;
     if (midnight.left.length && meteorAge < 0 && t - midnight.t0 >= midnight.left[0]) {
@@ -529,7 +531,7 @@ export async function createCove(canvas, { onProgress } = {}) {
     beams.forEach((bm) => {
       const c = Math.cos(phi + bm.off);
       bm.m.scale.set(760 * c, 80, 1);
-      bm.u.intensity.value = (0.10 + 0.32 * night) * Math.pow(Math.abs(c), 1.6);
+      bm.u.intensity.value = (0.10 + 0.32 * night) * Math.pow(Math.abs(c), 1.6) * day.groups[3];   // out with the lighthouse lamp
     });
 
     glows.forEach((g) => {

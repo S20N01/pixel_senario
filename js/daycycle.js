@@ -82,7 +82,8 @@ export function sampleDay(dIn) {
       thr: 0.70 - 0.14 * low,
       col: mix3(mix3([1.0, 0.86, 0.62], [1.0, 0.60, 0.34], low), [1.0, 0.70, 0.62], ss(0.74, 0.82, d) * (1 - ss(0.90, 0.97, d))),
     },
-    groups: [1 - pulse(0.612, 0.730), 1, 1, 1, 1 - pulse(0.56, 0.84)],
+    // 0 upstairs windows, 1 downstairs windows, 2 door lanterns and lamp post, 3 lighthouse lamp, 4 castle windows; all out by day
+    groups: [(1 - pulse(0.615, 0.690)) * (1 - pulse(0.858, 0.974)), 1 - pulse(0.862, 0.962), 1 - pulse(0.866, 0.968), 1 - pulse(0.872, 0.955), 1 - pulse(0.56, 0.980)],
     birds: Math.max(1 - ss(0.24, 0.32, d), ss(0.80, 0.88, d)),
     clock: clockText(d),
     period: d < 0.14 ? 'Golden hour' : d < 0.28 ? 'Sunset' : d < 0.38 ? 'Dusk' : d < 0.70 ? 'Night' : d < 0.78 ? 'Before dawn' : d < 0.90 ? 'Dawn' : 'Day',

@@ -37,7 +37,7 @@ vec3 gradeLit(vec3 c, vec2 w){            // w = world/art px, x right, y down
   e *= 1.0 - 0.85 * ws;
   gEmis = e;
   g = mix(g, c * uLampTint, e);                      // lit windows keep their painted glow
-  g *= 1.0 - L.r * (1.0 - on) * 0.55 * uNight;       // unlit windows go dark at night
+  g *= 1.0 - L.r * (1.0 - on) * mix(0.45, 0.55, uNight);   // unlit windows look unlit by day too, not painted gold
   g *= 1.0 - 0.6 * ws * L.r;                         // a figure at a window is a dark shape, not a grey one
   return g;
 }
