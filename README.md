@@ -31,6 +31,12 @@ The scene loops through golden hour, sunset, dusk, night, before dawn, dawn and 
   - A castle bell that tolls the hour, and a lute playing in an old mode.
   - Opening a place plays a short chime and brings up its own sounds: the hearth's crackle, the boat's creaking hull, water lapping at the pier.
 
+### The way home
+
+![At night the boatman sails to the pier and walks home with his lantern; at dawn he returns and sails back out](assets/the-way-home.gif)
+
+Close up on the pier: the boat comes in and the boatman carries his lantern home. Then, at dawn, he comes back down and sails out to his mooring.
+
 ## Explore
 
 - Click or tap the oak, the cottage, the lighthouse, the boat, the castle, the sun (or the moon) or the pier to read a short poem. The poems change after dark.
@@ -88,5 +94,5 @@ The original painting, `assets/scene.png`, is cut into seven depth plates: sky, 
   - The light map and the open-sky mask: `lights.png`, `sky-open.png`.
   - Sprites: `bird0-6.png`, `flag.png`, `sprites.json`.
   - The boat in layers (wake, reflection, sail, furled sail, hull, lantern, boatman, near side of the hull): `boat-layers.png`, cut from `boat.png`.
-  - This preview: `lantern-cove.gif`.
+  - The previews: `lantern-cove.gif` (the whole cycle) and `the-way-home.gif` (the boat at the pier).
 - `tools/`: the Python scripts that cut the plates and built the masks and maps. `build_boat_layers.py` lifts the painted boat out of the sea so it can sail. They need numpy, scipy, Pillow and, for the segmentation scripts, OpenCV.
