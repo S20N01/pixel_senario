@@ -11,17 +11,34 @@ export const GRADE = `
 uniform vec3 uMul; uniform vec3 uAdd; uniform float uSat;
 uniform sampler2D tLights; uniform vec4 uGroups; uniform float uGroup5;
 uniform float uPool; uniform vec3 uLampColor; uniform vec3 uLampTint; uniform float uNight; uniform float uTime;
+uniform vec4 uHaze;                             // aerial perspective: rgb colour, a amount (times each plate's depth)
+uniform vec4 uWalker;                           // night watchman's lantern pool: x, y, radius, strength
+uniform vec4 uShadow;                           // a figure passing a window: x, y, progress 0..1, on
+float gEmis;                                    // set by gradeLit: how much of this pixel is a lit window
 vec3 gradeSimple(vec3 c){ float l = dot(c, vec3(0.299, 0.587, 0.114)); return mix(vec3(l), c, uSat) * uMul + uAdd; }
+float windowShadow(vec2 w){               // head and shoulders crossing a lit window
+  if (uShadow.w <= 0.0) return 0.0;
+  float sx = uShadow.x + (uShadow.z - 0.5) * 46.0;
+  vec2 hd = (w - vec2(sx, uShadow.y - 7.0)) / vec2(5.0, 6.0);
+  vec2 sh = (w - vec2(sx, uShadow.y + 9.0)) / vec2(12.0, 9.0);
+  float m = max(1.0 - smoothstep(0.8, 1.0, length(hd)), 1.0 - smoothstep(0.8, 1.0, length(sh)));
+  return m * smoothstep(0.0, 0.15, uShadow.z) * (1.0 - smoothstep(0.85, 1.0, uShadow.z));
+}
 vec3 gradeLit(vec3 c, vec2 w){            // w = world/art px, x right, y down
   vec3 L = texture2D(tLights, vec2(w.x / 1672.0, 1.0 - w.y / 941.0)).rgb;
   float gid = floor(L.b * 255.0 / 40.0 + 0.5);
   float on = gid < 0.5 ? 0.0 : gid < 1.5 ? uGroups.x : gid < 2.5 ? uGroups.y : gid < 3.5 ? uGroups.z : gid < 4.5 ? uGroups.w : uGroup5;
   on *= 0.94 + 0.06 * sin(uTime * 7.3 + gid * 2.1) * sin(uTime * 3.1 + gid * 1.3);
   vec3 g = gradeSimple(c);
-  g += c * uLampColor * L.g * uPool;               // warm light pooled around lamps
+  float ws = windowShadow(w);
+  g += c * uLampColor * L.g * uPool * (1.0 - 0.85 * ws);   // warm light pooled around lamps (a passing figure blocks it too)
+  if (uWalker.w > 0.0) { vec2 dw = (w - uWalker.xy) / vec2(uWalker.z, uWalker.z * 0.5); g += c * uLampColor * exp(-dot(dw, dw) * 2.0) * uWalker.w; }
   float e = L.r * on;
+  e *= 1.0 - 0.85 * ws;
+  gEmis = e;
   g = mix(g, c * uLampTint, e);                      // lit windows keep their painted glow
   g *= 1.0 - L.r * (1.0 - on) * 0.55 * uNight;       // unlit windows go dark at night
+  g *= 1.0 - 0.6 * ws * L.r;                         // a figure at a window is a dark shape, not a grey one
   return g;
 }
 `;
@@ -34,6 +51,8 @@ uniform sampler2D map; uniform sampler2D mask; uniform float hasMask; uniform sa
 uniform sampler2D cleanMap; uniform float hasClean; uniform vec2 size; uniform vec2 origin; uniform float kind;
 uniform float uGust; uniform sampler2D tSkyOpen; uniform float uStars; uniform float uSkyTop; uniform vec3 uSkyHz;
 uniform vec4 uMeteor; uniform float uRefl; uniform vec3 uMoonPath; uniform vec3 uMoonCol; uniform vec4 uRipples[6]; uniform float uSmoke;
+uniform float uDepth; uniform vec3 uMoonPos; uniform vec3 uBoatLamp; uniform float uMilky; uniform vec2 uGustFront;
+uniform vec4 uClip[5]; uniform float hasClip;      // hasClip: draw only inside these art-px rects (x, y, w, h), as a copy over the sprites
 varying vec2 vUv;
 ${NOISE}
 ${GRADE}
@@ -84,22 +103,53 @@ float moonPath(vec2 w, float dx){
   float dash = smoothstep(0.38, 0.78, vn(vec2(w.x * 0.07 + hh(vec2(row, 3.0)) * 17.0, row * 0.9 + uTime * 0.7)));
   return core * (0.25 + 0.75 * dash) * smoothstep(0.0, 24.0, depth) * uMoonPath.z;
 }
+float milkyWay(vec2 w){               // faint band of dust and tiny stars across the deep-night sky
+  if (uMilky <= 0.0) return 0.0;
+  vec2 a = vec2(240.0, -40.0), ab = normalize(vec2(1640.0, 330.0) - a), n = vec2(-ab.y, ab.x);
+  vec2 p = floor(w / 2.0) * 2.0;
+  float along = dot(p - a, ab);
+  float across = dot(p - a, n) + (fbm(vec2(along * 0.003, 1.7)) - 0.5) * 120.0;
+  float band = exp(-across * across / 9800.0);
+  float cloud = smoothstep(0.22, 0.70, fbm(vec2(along * 0.011, across * 0.024) + 3.0));
+  float lx = (across - 10.0 + (vn(vec2(along * 0.008, 9.0)) - 0.5) * 46.0) / 15.0;
+  float lane = 1.0 - 0.8 * exp(-lx * lx);
+  vec2 cell = floor(w / 3.0), f = w - cell * 3.0;
+  vec2 o = floor(vec2(hh(cell + 1.3), hh(cell + 5.1)) * 3.0);
+  float dotm = step(o.x, f.x) * step(f.x, o.x + 0.99) * step(o.y, f.y) * step(f.y, o.y + 0.99);
+  float st = dotm * step(1.0 - 0.32 * band * (0.4 + 0.6 * cloud), hh(cell + 71.0)) * (0.35 + 0.65 * hh(cell + 13.0));
+  vec2 md = (w - uMoonPos.xy) / 260.0;
+  float moonWash = 1.0 - 0.45 * exp(-dot(md, md)) * uMoonPos.z;
+  return (band * cloud * lane * 0.17 + st * band * lane * 0.55) * moonWash * uMilky;
+}
+float streak(vec2 w, float x0, float top, float len, float wid, float dx, float seed){   // a light broken into dashes on the swell
+  float depth = w.y - top;
+  if (depth < 0.0 || depth > len) return 0.0;
+  float row = floor(w.y / 2.0);
+  float jit = (vn(vec2(row * 0.7, uTime * 1.3 + seed)) - 0.5) * (3.0 + depth * 0.06) + dx * 0.5;   // each dash slides a little
+  float hw = wid * (0.45 + 1.2 * vn(vec2(row * 1.3 + seed, uTime * 0.8))) * (1.0 + depth * 0.012);
+  float core = 1.0 - smoothstep(hw * 0.55, hw, abs(w.x - x0 - jit));
+  float gap = smoothstep(0.28, 0.55, vn(vec2(row * 0.9 + seed * 3.0, uTime * 1.6)));               // some rows go dark
+  return core * gap * smoothstep(0.0, 4.0, depth) * (1.0 - smoothstep(len * 0.35, len, depth));
+}
 void main(){
   vec2 px = vUv * size;
   vec2 w = vec2(origin.x + px.x, origin.y + size.y - px.y);
   float wm = 1.0; if (hasMask > 0.5) wm = texture2D(mask, vUv).r;
   float flowers = 0.0; if (hasFlowerMask > 0.5) flowers = texture2D(flowerMask, vUv).r;
-  vec2 d = vec2(0.0); float rippleLight = 0.0;
+  float gq = (w.x - uGustFront.x) / 240.0;
+  float front = uGustFront.y * exp(-gq * gq);                  // a gust front sweeping left to right
+  vec2 d = vec2(0.0); float rippleLight = 0.0, rippleDark = 0.0;
   if (kind > 0.5 && kind < 1.5) {
-    float a = 1.5 * uGust * wm + 3.1 * uGust * flowers;
+    float a = (1.5 * uGust * wm + 3.1 * uGust * flowers) * (1.0 + 1.5 * front);
     float billow = sin(uTime * 0.85 + px.x * 0.011 + px.y * 0.016);
     float flutter = sin(uTime * 1.7 + px.x * 0.085 + px.y * 0.07) * 0.22;
-    d.x = (billow + flutter) * a;
+    d.x = (billow + flutter) * a + 3.0 * front * wm;
     d.y = cos(uTime * 0.75 + px.x * 0.014 + px.y * 0.01) * a * 0.28 + sin(uTime * 0.82 + px.x * 0.014) * flowers * 1.1;
   } else if (kind > 1.5 && kind < 2.5) {
     float row = floor(px.y / 3.0);
     d.x = (sin(uTime * 1.2 + row * 0.9 + px.x * 0.01) * 1.9 + sin(uTime * 0.7 + row * 0.37 + px.x * 0.004) * 1.3) * wm;
     d.y = sin(uTime * 0.9 + px.x * 0.02 + row * 0.5) * 0.5 * wm;
+    d.x += front * 1.4 * sin(uTime * 3.1 + px.y * 0.21) * wm;
     for (int i = 0; i < 6; i++) {
       vec4 r = uRipples[i];
       float age = uTime - r.z;
@@ -110,8 +160,9 @@ void main(){
       float env = exp(-rel * rel) * exp(-age * 0.85) * r.w;
       float wave = sin((dist - front) * 0.42) * env;
       vec2 dir = q / max(dist, 1.0);
-      d += vec2(dir.x, dir.y / 3.2) * wave * 2.8 * wm;
-      rippleLight += max(wave, 0.0) * 0.20 * wm;
+      d += vec2(dir.x, dir.y / 3.2) * wave * 3.6 * wm;
+      rippleLight += max(wave, 0.0) * 0.32 * wm;
+      rippleDark += max(-wave, 0.0) * 0.16 * wm;
     }
   } else if (kind > 2.5) {
     d.x = (sin(uTime * 0.25 + px.x * 0.004 + px.y * 0.02) * 4.0 + sin(uTime * 0.11 + px.y * 0.01) * 2.0) * wm;
@@ -138,9 +189,17 @@ void main(){
       light += vec3(1.0, 0.92, 0.75) * spark * uRefl * 0.35;
     }
     light += uMoonCol * moonPath(w, d.x) * wm;
+    // the boat lantern and the castle windows lay broken warm columns on the water (kept off the rocks and pier by the wave mask)
+    light += vec3(1.0, 0.70, 0.38) * streak(w, uBoatLamp.x, uBoatLamp.y + 32.0, 84.0, 3.5, d.x, 7.0) * uBoatLamp.z * wm;
+    light += vec3(1.0, 0.74, 0.45) * streak(w, 1446.0, 468.0, 190.0, 13.0, d.x, 3.0) * uGroup5 * uNight * 0.5 * wm;
     light += vec3(1.0, 0.94, 0.84) * rippleLight * mix(1.0, 0.45, uNight);
   }
   vec3 g = gradeLit(c.rgb, w);
+  float depth = uDepth;
+  if (kind > 1.5 && kind < 2.5) depth *= 1.0 - 0.75 * smoothstep(360.0, 820.0, w.y);   // far sea hazes more than near sea
+  g = mix(g, uHaze.rgb, uHaze.a * depth * (1.0 - gEmis));
+  g *= 1.0 - rippleDark;
+  if (kind > 1.5 && kind < 2.5) g *= 1.0 - 0.06 * front * wm;   // a darker cat's-paw band crosses the sea
   if (kind > 2.5) {
     float hz = smoothstep(120.0, 352.0, w.y);
     g *= mix(uSkyTop, 1.0, hz);
@@ -148,8 +207,21 @@ void main(){
     g += uSkyHz * hz * (1.0 - smoothstep(344.0, 358.0, w.y));
     float open = texture2D(tSkyOpen, vec2(w.x / 1672.0, 1.0 - w.y / 941.0)).r;
     light += vec3(1.0, 0.96, 0.88) * (starField(w) + meteor(w)) * open;
+    light += vec3(0.74, 0.80, 0.98) * milkyWay(w) * open;
+    if (uMoonPos.z > 0.0) {                 // moonlight silvers the bright cloud edges near the moon
+      vec2 md = (w - uMoonPos.xy) / vec2(240.0, 170.0);
+      float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+      float silver = exp(-dot(md, md)) * (1.0 - open) * smoothstep(0.55, 0.92, lum) * (1.0 - smoothstep(318.0, 342.0, w.y));
+      light += uMoonCol * silver * 0.55 * uMoonPos.z;
+    }
   }
-  gl_FragColor = vec4(g + light * c.a, c.a);
+  float ca = c.a;
+  if (hasClip > 0.5) {
+    float inside = 0.0;
+    for (int i = 0; i < 5; i++) { vec4 r = uClip[i]; if (w.x >= r.x && w.x < r.x + r.z && w.y >= r.y && w.y < r.y + r.w) inside = 1.0; }
+    ca *= inside;
+  }
+  gl_FragColor = vec4(g + light * c.a, ca);
 }
 `;
 
@@ -210,7 +282,8 @@ void main(){
 
 export const FOG_FRAG = `
 uniform float uTime; uniform vec2 size; uniform float speed; uniform float density; uniform float seed;
-uniform vec3 uFogTint; uniform float uFogA; varying vec2 vUv;
+uniform vec3 uFogTint; uniform float uFogA; uniform vec2 origin; varying vec2 vUv;
+uniform sampler2D tLights; uniform float uPool; uniform vec3 uLampColor;
 ${NOISE}
 void main(){
   vec2 q = (vUv - 0.5) * 2.0;
@@ -222,7 +295,9 @@ void main(){
   float n = fbm(vec2(flow + (curl - 0.5) * 0.7, px.y * 0.012 - uTime * 0.004) + seed);
   float a = smoothstep(0.39, 0.84, n) * edge * density;
   a = floor(a * 5.0 + 0.5) / 5.0;
-  gl_FragColor = vec4(uFogTint, a * 0.58 * uFogA);
+  vec2 w = origin + vec2(vUv.x, 1.0 - vUv.y) * size;     // fog near a lamp glows with its light
+  float lit = clamp(texture2D(tLights, vec2(w.x / 1672.0, 1.0 - w.y / 941.0)).g * uPool * 1.8, 0.0, 1.0);
+  gl_FragColor = vec4(mix(uFogTint, uLampColor * 0.95, lit * 0.8), a * 0.58 * uFogA * (1.0 + 0.6 * lit));
 }
 `;
 
@@ -232,11 +307,47 @@ ${GRADE}
 void main(){ vec4 c = texture2D(map, vUv); gl_FragColor = vec4(gradeSimple(c.rgb), c.a * uAlpha); }
 `;
 
+// The boat: eight 250x240 frames side by side (wake, refl, sail, furl, base, lamp, man, front), composited here so the sail can fold.
+// uXf = (hull-centre art x, sprite-top art y, flip, 0): finds the water mask under each fragment so foam and reflection stay on the sea.
+export const BOAT_FRAG = `
+uniform sampler2D tBoat; uniform sampler2D tWater; uniform float uSail; uniform float uFurl; uniform float uMan; uniform float uWake;
+uniform float uLayerOnly; uniform vec4 uXf; varying vec2 vUv;
+${GRADE}
+vec4 fr(float i, vec2 sp){               // sp = sprite px, y down; the clamp keeps linear filtering inside the frame
+  return texture2D(tBoat, vec2((i * 250.0 + clamp(sp.x, 0.5, 249.5)) / 2000.0, 1.0 - sp.y / 240.0));
+}
+vec4 over(vec4 t, vec4 b){
+  float a = t.a + b.a * (1.0 - t.a);
+  return vec4(a > 0.0 ? (t.rgb * t.a + b.rgb * b.a * (1.0 - t.a)) / a : vec3(0.0), a);
+}
+void main(){
+  vec2 sp = vec2(vUv.x * 250.0, (1.0 - vUv.y) * 240.0);
+  vec4 c;
+  if (uLayerOnly > 6.5) c = fr(7.0, sp);
+  else {
+    vec2 art = vec2(uXf.x + uXf.z * (sp.x - 112.0), uXf.y + sp.y);
+    vec2 mu = vec2((art.x - 811.0) / 887.0, 1.0 - (art.y - 350.0) / 617.0);
+    float wm = texture2D(tWater, mu).r * step(0.0, mu.x) * step(mu.x, 1.0) * step(0.0, mu.y) * step(mu.y, 1.0);
+    vec4 wake = fr(0.0, sp); wake.a *= uWake * wm;
+    vec4 refl = fr(1.0, sp); refl.a *= wm;
+    vec4 sail = vec4(0.0);
+    if (uSail >= 0.01) {                 // the sail folds down onto row 135
+      float sy = sp.y >= 135.0 ? sp.y : 135.0 - (135.0 - sp.y) / max(uSail, 0.001);
+      if (sy >= 0.0) sail = fr(2.0, vec2(sp.x, sy));
+    }
+    vec4 furl = fr(3.0, sp); furl.a *= uFurl;
+    vec4 man = fr(6.0, sp); man.a *= uMan;
+    c = over(man, over(fr(5.0, sp), over(fr(4.0, sp), over(furl, over(sail, over(refl, wake))))));
+  }
+  gl_FragColor = vec4(gradeSimple(c.rgb), c.a);
+}
+`;
+
 export const FLAG_VERT = `
-uniform float uTime; varying vec2 vUv;
+uniform float uTime; uniform float uFlagGust; varying vec2 vUv;
 void main(){
   vUv = uv; vec3 p = position; float k = uv.x;
-  p.y += (sin(uTime * 3.0 - k * 8.1) * 3.2 + sin(uTime * 1.7 - k * 4.0) * 1.2) * k;
+  p.y += (sin(uTime * 3.0 - k * 8.1) * 3.2 + sin(uTime * 1.7 - k * 4.0) * 1.2) * k * (1.0 + 1.2 * uFlagGust);
   p.x -= k * k * 1.6 * (0.5 + 0.5 * sin(uTime * 2.0));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
@@ -314,8 +425,29 @@ void main(){
 }
 `;
 
+// Crepuscular rays: march from each pixel toward the light, gathering the bright sky around it.
+// Dark silhouettes (mountains, lighthouse, castle) interrupt the gathered light and leave shadow shafts.
+export const RAYS_FRAG = `
+uniform sampler2D tSrc; uniform vec2 uLight; uniform float uThr; uniform float uRadius; uniform float uAspect; varying vec2 vUv;
+${NOISE}
+void main(){
+  const int N = 40;
+  vec2 delta = (vUv - uLight) * (0.94 / float(N));
+  vec2 p = vUv - delta * hh(gl_FragCoord.xy);
+  float acc = 0.0, decay = 1.0;
+  for (int i = 0; i < N; i++) {
+    p -= delta;
+    float l = dot(texture2D(tSrc, p).rgb, vec3(0.299, 0.587, 0.114));
+    vec2 dd = (p - uLight) * vec2(uAspect, 1.0);
+    acc += max(l - uThr, 0.0) * exp(-dot(dd, dd) / (uRadius * uRadius)) * decay;
+    decay *= 0.962;
+  }
+  gl_FragColor = vec4(vec3(acc / float(N)), 1.0);
+}
+`;
+
 export const COMPOSITE_FRAG = `
-uniform sampler2D tScene; uniform sampler2D tBloom;
+uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tRays; uniform vec4 uRays; uniform vec2 uRaysAt;
 uniform vec2 uStage;      // drawing-buffer px
 uniform vec3 uView;       // cx, cy (art px), s (drawing-buffer px per art px)
 uniform vec2 uRt;         // scene target size px
@@ -331,6 +463,15 @@ void main(){
   vec2 t = tex - 0.5; vec2 i = floor(t); vec2 f = clamp((t - i - 0.5) * m + 0.5, 0.0, 1.0);
   vec2 uv = (i + f + 0.5) / uRt; uv.y = 1.0 - uv.y;
   vec3 c = texture2D(tScene, uv).rgb + texture2D(tBloom, uv).rgb * uBloom;
+  if (uRays.a > 0.0) {
+    // a slow fan of beams breaks the gathered glow into shafts, like light through haze
+    vec2 rd = art - uRaysAt;
+    float ang = atan(rd.y, rd.x);
+    float fan = smoothstep(0.25, 0.85, vn(vec2(ang * 6.5 + 31.0, uTime * 0.035))) * 0.75
+              + smoothstep(0.35, 0.9, vn(vec2(ang * 15.0 + 7.0, uTime * 0.05 + 4.0))) * 0.45;
+    float near = exp(-length(rd) / 520.0);
+    c += texture2D(tRays, uv).r * uRays.rgb * uRays.a * mix(0.55, 1.35, fan) * (0.65 + 0.35 * near);
+  }
   vec2 q = sp / uStage - 0.5; q.x *= uStage.x / uStage.y;
   c *= mix(1.0, 1.0 - smoothstep(0.25, 1.05, length(q * vec2(0.82, 1.0))), uVignette);
   c *= 1.0 - uSpot.w * 0.45 * smoothstep(0.6, 1.6, length(art - uSpot.xy) / max(uSpot.z, 1.0));

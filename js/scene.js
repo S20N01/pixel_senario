@@ -2,6 +2,8 @@
 import { ART_W, ART_H, clampView, coverScale } from './view.js';
 import { sampleDay } from './daycycle.js';
 import * as S from './shaders.js';
+import { createLife } from './life.js';
+import { boatAt } from './boatpath.js';
 
 const K = [0.85, 1.7, 3.0, 4.6, 6.8, 9.7, 14.0];            // parallax travel by depth
 function kOf(i) {
@@ -13,6 +15,9 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const LAYER_KIND = [3, 0, 1, 2, 1, 0, 1];
 const LAYER_ORDER = [10, 20, 30, 40, 50, 60, 70];
+const LAYER_DEPTH = [0, 1.0, 0.75, 0.6, 0.3, 0.12, 0];      // how far each plate sits in the haze
+// The near pier posts (art px rects on the cottage plate) are drawn again over the boatman so he walks behind them.
+const POST_CLIP = [[836, 800, 23, 100], [900, 795, 25, 105], [978, 793, 24, 107], [1045, 776, 24, 106], [1083, 789, 23, 82]];
 
 function getJSON(url) { return fetch(url).then((r) => r.json()).catch(() => null); }
 function loadImage(url) {
@@ -43,7 +48,7 @@ export async function createCove(canvas, { onProgress } = {}) {
   /* ---------- assets ---------- */
   const [meta, spr] = await Promise.all([getJSON('assets/layers.json'), getJSON('assets/sprites.json')]);
   if (!meta || !spr) return null;
-  const urls = new Set(['assets/lights.png', 'assets/sky-open.png', 'assets/flag.png', 'assets/boat.png', 'assets/flower-mask.png', 'assets/layer3-clean.png']);
+  const urls = new Set(['assets/lights.png', 'assets/sky-open.png', 'assets/flag.png', 'assets/boat-layers.png', 'assets/flower-mask.png', 'assets/layer3-clean.png']);
   const layerFile = (m) => (m.i === 0 ? 'assets/layer0-dynamic.png' : 'assets/layer' + m.i + '.png');
   meta.forEach((m) => { urls.add(layerFile(m)); if (m.mask) urls.add('assets/' + m.mask); });
   spr.birds.forEach((b, i) => urls.add('assets/bird' + i + '.png'));
@@ -76,6 +81,8 @@ export async function createCove(canvas, { onProgress } = {}) {
     uMeteor: { value: new V4(0, 0, -1, 1) }, uRefl: { value: 1 }, uMoonPath: { value: new V3() }, uMoonCol: { value: new V3(0.56, 0.62, 0.76) },
     uRipples: { value: ripples }, uSmoke: { value: 1 },
     uFogTint: { value: new V3(0.95, 0.92, 0.88) }, uFogA: { value: 1 }, uFlies: { value: 0.15 },
+    uWalker: { value: new V4(0, 0, 0, 0) }, uShadow: { value: new V4(0, 0, 0, 0) }, uGustFront: { value: new V2(-9999, 0) }, uFlagGust: { value: 0 },
+    uHaze: { value: new V4(0, 0, 0, 0) }, uMoonPos: { value: new V3() }, uBoatLamp: { value: new V3() }, uMilky: { value: 0 },
   };
   const uBirdAlpha = { value: 1 };
 
@@ -96,6 +103,7 @@ export async function createCove(canvas, { onProgress } = {}) {
   }
 
   /* ---------- layers ---------- */
+  let cottage = null;
   meta.forEach((m) => {
     const map = tex(layerFile(m));
     if (!map) return;
@@ -106,10 +114,17 @@ export async function createCove(canvas, { onProgress } = {}) {
       map: { value: map }, mask: { value: mask || map }, hasMask: { value: mask ? 1 : 0 },
       flowerMask: { value: fm || map }, hasFlowerMask: { value: fm ? 1 : 0 },
       cleanMap: { value: clean || map }, hasClean: { value: clean ? 1 : 0 },
-      size: { value: new V2(m.w, m.h) }, origin: { value: new V2(m.x, m.y) }, kind: { value: LAYER_KIND[m.i] },
+      size: { value: new V2(m.w, m.h) }, origin: { value: new V2(m.x, m.y) }, kind: { value: LAYER_KIND[m.i] }, uDepth: { value: LAYER_DEPTH[m.i] },
+      hasClip: { value: 0 }, uClip: { value: POST_CLIP.map(() => new V4()) },
     });
     par(plane(m.w, m.h, LAYER_ORDER[m.i], mat), m.x + m.w / 2, -(m.y + m.h / 2), m.i);
+    if (m.i === 5) cottage = { m, mat };
   });
+  if (cottage) {                                               // same plate, same uniforms, clipped to the posts and drawn above the boatman
+    const { m, mat } = cottage;
+    const clipMat = shader(S.LAYER_FRAG, Object.assign({}, mat.uniforms, { hasClip: { value: 1 }, uClip: { value: POST_CLIP.map((r) => new V4(r[0], r[1], r[2], r[3])) } }));
+    par(plane(m.w, m.h, 65.5, clipMat), m.x + m.w / 2, -(m.y + m.h / 2), m.i);
+  }
 
   /* ---------- sun, moon ---------- */
   const sunU = { uCore: { value: new V3(0.992, 0.98, 0.89) }, uRim: { value: new V3(0.99, 0.925, 0.785) }, uVis: { value: 1 } };
@@ -142,7 +157,7 @@ export async function createCove(canvas, { onProgress } = {}) {
 
   /* ---------- fog ---------- */
   function addFog(x, y, w, h, order, k, speed, density, seed) {
-    const m = plane(w, h, order, shader(S.FOG_FRAG, { size: { value: new V2(w, h) }, speed: { value: speed }, density: { value: density }, seed: { value: seed } }));
+    const m = plane(w, h, order, shader(S.FOG_FRAG, { size: { value: new V2(w, h) }, origin: { value: new V2(x, y) }, speed: { value: speed }, density: { value: density }, seed: { value: seed } }));
     par(m, x + w / 2, -(y + h / 2), k);
   }
   addFog(300, 262, 520, 130, 56, 2, 0.027, 0.9, 3.1);
@@ -179,24 +194,36 @@ export async function createCove(canvas, { onProgress } = {}) {
     par(fmesh, fb[0], -(fb[1] + fb[3] / 2), 4);
   }
 
-  /* ---------- boat: rocks on the swell; its lantern rides along ---------- */
+  /* ---------- boat: sails between mooring and pier, rocks on the swell; its lantern rides along ---------- */
   // Group renderOrder is left at 0: three sorts by group order first, which would lift the whole group above every plate.
-  let boatGroup = null, boatGlow = null, boatSpark = null;
-  if (images['assets/boat.png']) {
-    const bx = 1225, by = 465, bw = 250, bh = 240, pvx = 1350, pvy = 615;
+  // flipGroup turns the hull about its centre (sprite px 112; the pivot is 125) so the boat can head either way.
+  let boatGroup = null, boatPart = null, flipGroup = null, boatFront = null, boatGlow = null, boatSpark = null;
+  const bu = {};                                               // uniforms shared by the boat's two meshes
+  if (images['assets/boat-layers.png']) {
+    const pvx = 1350, pvy = 615;
+    Object.assign(bu, {
+      tBoat: { value: tex('assets/boat-layers.png') }, tWater: { value: tex('assets/mask3.png') },
+      uSail: { value: 1 }, uFurl: { value: 0 }, uMan: { value: 1 }, uWake: { value: 0 }, uLayerOnly: { value: -1 }, uXf: { value: new V4() },
+    });
     boatGroup = new THREE.Group();
-    const bmesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), shader(S.SPRITE_FRAG, { map: { value: tex('assets/boat.png') }, uAlpha: { value: 1 } }));
-    bmesh.position.set(bx + bw / 2 - pvx, -(by + bh / 2) + pvy, 0);
-    bmesh.renderOrder = 45; bmesh.frustumCulled = false;
-    boatGroup.add(bmesh);
-    const lx = 1296 - pvx, ly = -597 + pvy;
+    flipGroup = new THREE.Group(); flipGroup.position.x = -13;
+    boatGroup.add(flipGroup);
+    const boatPlane = (order, own) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(250, 240), shader(S.BOAT_FRAG, Object.assign({}, bu, own)));
+      m.position.set(13, 30, 0); m.renderOrder = order; m.frustumCulled = false;
+      flipGroup.add(m); return m;
+    };
+    boatPlane(45);
+    boatFront = boatPlane(65.5, { uLayerOnly: { value: 7 } });   // near hull only, over the boatman's legs while he stands in the boat
+    boatFront.visible = false;
+    const lx = -54 + 13, ly = 18;
     boatGlow = glowMesh(24, 0, 0xffc070, 46);
-    scene.remove(boatGlow.mesh); boatGlow.mesh.position.set(lx, ly, 0); boatGroup.add(boatGlow.mesh);
+    scene.remove(boatGlow.mesh); boatGlow.mesh.position.set(lx, ly, 0); flipGroup.add(boatGlow.mesh);
     boatSpark = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.85, 0.5), transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
     boatSpark.position.set(lx, ly, 0); boatSpark.renderOrder = 46; boatSpark.frustumCulled = false;
-    boatGroup.add(boatSpark);
+    flipGroup.add(boatSpark);
     scene.add(boatGroup);
-    par(boatGroup, pvx, -pvy, 3);
+    boatPart = par(boatGroup, pvx, -pvy, 3);
   }
 
   /* ---------- birds: two wings swing about the body ---------- */
@@ -221,6 +248,9 @@ export async function createCove(canvas, { onProgress } = {}) {
     bd.part = par(grp, bd.x, -bd.y, 2.5);
     birds.push(bd);
   });
+
+  /* ---------- the living cove: boatman, bats, fish, gusts, window silhouettes ---------- */
+  const life = createLife({ THREE, U, S, scene, par, plane, glowMesh, shader, rippleAt, waterAt, kOf, boatPose: boatNow });
 
   /* ---------- points: fireflies, smoke, leaves ---------- */
   function points(n, frag, blending, order, k) {
@@ -256,7 +286,7 @@ export async function createCove(canvas, { onProgress } = {}) {
   const SMOKE_LIFE = 4;
   const smoke = points(8, S.SMOKE_FRAG, THREE.NormalBlending, 61, 5);
   for (let s = 0; s < smoke.n; s++) {
-    smoke.items.push({ t: (s * SMOKE_LIFE) / smoke.n, ox: rnd(-2, 2) });
+    smoke.items.push({ t: (s * SMOKE_LIFE) / smoke.n, ox: rnd(-2, 2), dx: 0 });
     smoke.col[s * 3] = 0.96; smoke.col[s * 3 + 1] = 0.94; smoke.col[s * 3 + 2] = 0.91;
   }
   smoke.flag('aColor');
@@ -287,7 +317,10 @@ export async function createCove(canvas, { onProgress } = {}) {
   const post = (frag, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: S.POST_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
   const brightMat = post(S.BRIGHT_FRAG, { tSrc: { value: rtScene.texture }, uTexel: { value: new V2(1 / ART_W, 1 / ART_H) }, uThreshold: { value: 0.86 }, uKnee: { value: 0.12 } });
   const blurMat = post(S.BLUR_FRAG, { tSrc: { value: null }, uDir: { value: new V2() } });
+  const rtR = new THREE.WebGLRenderTarget(BW, BH, rtOpts);
+  const raysMat = post(S.RAYS_FRAG, { tSrc: { value: rtScene.texture }, uLight: { value: new V2(0.68, 0.7) }, uThr: { value: 0.72 }, uRadius: { value: 0.16 }, uAspect: { value: ART_W / ART_H } });
   const comp = {
+    tRays: { value: rtR.texture }, uRays: { value: new V4(1, 0.85, 0.6, 0) }, uRaysAt: { value: new V2(1133, 285) },
     tScene: { value: rtScene.texture }, tBloom: { value: rtA.texture }, uStage: { value: new V2(1, 1) }, uView: { value: new V3(ART_W / 2, ART_H / 2, 1) },
     uRt: { value: new V2(ART_W, ART_H) }, uRtScale: { value: 1 }, uBloom: { value: 0.3 }, uVignette: { value: 0.22 }, uTime: U.uTime,
     uSpot: { value: new V4(0, 0, 100, 0) }, uFade: { value: 1 },
@@ -307,6 +340,41 @@ export async function createCove(canvas, { onProgress } = {}) {
   let day = sampleDay(0);
   let ripIdx = 0, meteorAge = -1, nextMeteor = rnd(14, 32);
 
+  function rippleAt(x, y, strength = 1) { ripples[ripIdx].set(x, y, t, strength); ripIdx = (ripIdx + 1) % ripples.length; }
+
+  // Height of the same wave the water shader draws, summed over the live ripples.
+  // Returns the signed wave height h and the unsigned envelope e (the ring itself) at a point.
+  function waveField(x, y) {
+    let h = 0, e = 0;
+    for (const r of ripples) {
+      const age = t - r.z;
+      if (r.w <= 0 || age < 0 || age > 4.5) continue;
+      const qx = x - r.x, qy = (y - r.y) * 3.2, dist = Math.hypot(qx, qy), front = age * 46;
+      const rel = (dist - front) / 18;
+      const env = Math.exp(-rel * rel) * Math.exp(-0.85 * age) * r.w;
+      h += Math.sin((dist - front) * 0.42) * env; e += env;
+    }
+    return { h, e };
+  }
+  const boatPhys = { y: 0, vy: 0, th: 0, vth: 0 };
+  const boatSwayNow = () => (boatGroup ? 1.5 * Math.sin(t * 0.8) : 0);
+  const boatBobNow = () => (boatGroup ? 2.2 * Math.sin(t * 1.3) + boatPhys.y : 0);
+  function boatNow() {                                         // pivot in art px with the swell's sway and bob: what the boatman rides
+    const p = boatAt(day.d);
+    return { x: p.x + boatSwayNow(), y: p.y - boatBobNow() };
+  }
+  function tickBoat(dt) {
+    const p = boatAt(day.d), py = p.y + 25;
+    const mid = waveField(p.x, py), r = waveField(p.x + 60, py), l = waveField(p.x - 60, py);
+    const ty = 5 * mid.e + 4 * mid.h;                                  // the boat rises as a ring passes
+    const tth = 0.10 * (r.e - l.e) + 0.05 * (r.h - l.h);
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      boatPhys.vy += (90 * (ty - boatPhys.y) - 9 * boatPhys.vy) * h; boatPhys.y += boatPhys.vy * h;
+      boatPhys.vth += (70 * (tth - boatPhys.th) - 8 * boatPhys.vth) * h; boatPhys.th += boatPhys.vth * h;
+    }
+  }
+
   function launchMeteor(x, y) {
     U.uMeteor.value.set(x, y, 0, Math.random() < 0.5 ? -1 : 1);
     meteorAge = 0;
@@ -319,7 +387,9 @@ export async function createCove(canvas, { onProgress } = {}) {
     U.uPool.value = day.pool; U.uLampTint.value.fromArray(day.lampTint); U.uNight.value = day.night;
     U.uStars.value = day.stars; U.uSkyTop.value = day.skyTop; U.uSkyHz.value.fromArray(day.skyHz);
     U.uRefl.value = day.refl; U.uFogTint.value.fromArray(day.fogTint); U.uFogA.value = day.fogA; U.uFlies.value = day.flies;
-    U.uMoonPath.value.set(day.moon.x, 0, day.moon.path);
+    U.uMoonPath.value.set(day.moon.x, 0, day.moon.path * (0.3 + 0.7 * skyAt(day.moon.x, day.moon.y)));   // a clouded moon lays a dimmer path
+    U.uHaze.value.set(day.haze[0], day.haze[1], day.haze[2], day.hazeA);
+    U.uMoonPos.value.set(day.moon.x, day.moon.y, day.moon.vis); U.uMilky.value = day.milky;
 
     const sun = day.sun, moon = day.moon;
     sunU.uCore.value.fromArray(sun.core); sunU.uRim.value.fromArray(sun.rim); sunU.uVis.value = sun.vis;
@@ -354,8 +424,30 @@ export async function createCove(canvas, { onProgress } = {}) {
   }
 
   // Stateful motion: particles, birds, meteors. Everything that is a pure function of time lives in updateFrame.
+  let torn = false, prevD = null;
+  const midnight = { t0: 0, left: [] };                              // four shooting stars when the clock strikes twelve
+  function tickMidnight() {
+    if (prevD !== null) {
+      const dd = Math.abs(day.d - prevD);
+      const fwd = (a) => prevD < a && day.d >= a && Math.min(dd, 1 - dd) < 0.01;
+      if (fwd(0.52)) { midnight.t0 = t; midnight.left = [1.0, 4.2, 7.5, 10.5]; }
+      if (fwd(0.488)) rippleAt(1113, 840, 0.6);                // the boat bumps the pier
+      if (fwd(0.853)) { const p = boatAt(day.d); rippleAt(p.x, p.y + 22, 0.35); }   // and pushes off
+    }
+    prevD = day.d;
+    if (midnight.left.length && meteorAge < 0 && t - midnight.t0 >= midnight.left[0]) {
+      midnight.left.shift();
+      for (let i = 0; i < 10; i++) {
+        const x = rnd(700, 1500), y = rnd(40, 170);
+        if (skyAt(x, y) > 0.5) { launchMeteor(x, y); break; }
+      }
+    }
+  }
   function tick(dt) {
     t += dt;
+    tickMidnight();
+    life.tick(dt, t, day);
+    tickBoat(dt);
 
     if (birds.length && day.birds > 0.001) birds.forEach((b) => { b.x += b.vx * dt; if (b.x < -60) b.x = ART_W + 60; });
 
@@ -368,9 +460,10 @@ export async function createCove(canvas, { onProgress } = {}) {
 
     for (let s = 0; s < smoke.n; s++) {
       const sm = smoke.items[s];
-      sm.t += dt; if (sm.t > SMOKE_LIFE) { sm.t -= SMOKE_LIFE; sm.ox = rnd(-2, 2); }
+      sm.t += dt; if (sm.t > SMOKE_LIFE) { sm.t -= SMOKE_LIFE; sm.ox = rnd(-2, 2); sm.dx = 0; }
+      sm.dx += 26 * life.frontAt(305) * dt;                       // a gust pushes the smoke downwind
       const k = sm.t / SMOKE_LIFE;
-      smoke.pos[s * 3] = 305 + sm.ox - 3 * sm.t + Math.sin(sm.t * 1.3) * 2;
+      smoke.pos[s * 3] = 305 + sm.ox + sm.dx - 3 * sm.t + Math.sin(sm.t * 1.3) * 2;
       smoke.pos[s * 3 + 1] = -(290 - 14 * sm.t);
       smoke.size[s] = 6 + 12 * k;
       smoke.alpha[s] = 0.28 * Math.sin(Math.PI * k);
@@ -378,11 +471,18 @@ export async function createCove(canvas, { onProgress } = {}) {
     smoke.flag('position'); smoke.flag('aSize'); smoke.flag('aAlpha');
 
     const wind = 0.8 + 0.5 * Math.sin(t * 0.5) + 0.3 * Math.sin(t * 1.3 + 2);
+    const crown = life.frontAt(325);                              // the front tears leaves off the oak as it passes
+    if (crown > 0.5 && !torn) {
+      torn = true;
+      for (let l = 0, n = 0; l < leaves.n && n < 4; l++) {
+        if (leaves.items[l].t > 6) { leaves.items[l] = newLeaf(false); leaves.phase[l] = leaves.items[l].ph; n++; }
+      }
+    } else if (crown < 0.05) torn = false;
     for (let l = 0; l < leaves.n; l++) {
       let lf = leaves.items[l];
       lf.t += dt;
       lf.y += (lf.vy + Math.sin(lf.t * lf.sf * 1.7 + lf.ph) * 8) * dt;
-      lf.x += (lf.vx * wind + Math.cos(lf.t * lf.sf + lf.ph) * lf.sw) * dt;
+      lf.x += (lf.vx * (wind + 2.2 * life.frontAt(lf.x)) + Math.cos(lf.t * lf.sf + lf.ph) * lf.sw) * dt;
       if (lf.y > 900 || lf.x > 1720) { leaves.items[l] = lf = newLeaf(false); leaves.phase[l] = lf.ph; }
       leaves.pos[l * 3] = lf.x; leaves.pos[l * 3 + 1] = -lf.y;
       leaves.size[l] = 8 + 5 * Math.abs(Math.sin(lf.t * 3.0 + lf.ph));
@@ -405,10 +505,16 @@ export async function createCove(canvas, { onProgress } = {}) {
     U.uGust.value = 0.8 + 0.2 * Math.sin(t * 0.45) + 0.1 * Math.sin(t * 1.1 + 1);
     const night = day.night;
 
+    const pose = boatAt(day.d), boatBob = boatBobNow(), boatSway = boatSwayNow();
+    const flip = Math.abs(pose.flip) < 0.22 ? (pose.flip < 0 ? -0.22 : 0.22) : pose.flip;   // mid-turn the hull is seen end-on: narrow, never a bare mast
     if (boatGroup) {
-      boatGroup.rotation.z = 0.018 * Math.sin(t * 1.05) + 0.006 * Math.sin(t * 2.3);
-      boatGlow.u.intensity.value = 0.45 * night;
-      boatSpark.material.opacity = night;
+      boatGroup.rotation.z = 0.018 * Math.sin(t * 1.05) + 0.006 * Math.sin(t * 2.3) + boatPhys.th;
+      boatPart.x = pose.x; boatPart.y = -pose.y;
+      flipGroup.scale.x = flip;
+      bu.uSail.value = pose.sail; bu.uFurl.value = pose.furl; bu.uMan.value = pose.man; bu.uWake.value = pose.wake;
+      bu.uXf.value.set(pose.x - 13 + boatSway, pose.y - 150 - boatBob, flip, 0);
+      boatGlow.u.intensity.value = 0.45 * night * pose.lampOn;
+      boatSpark.material.opacity = night * pose.lampOn;
     }
 
     if (day.birds > 0.001) birds.forEach((b) => {
@@ -434,7 +540,10 @@ export async function createCove(canvas, { onProgress } = {}) {
       g.u.intensity.value = v;
     });
 
-    const boatBob = boatGroup ? 2.2 * Math.sin(t * 1.3) : 0, boatSway = boatGroup ? 1.5 * Math.sin(t * 0.8) : 0;
+    U.uBoatLamp.value.set(pose.x + (-13 - 41 * flip) + boatSway, pose.y - 18 - boatBob, boatGroup ? night * pose.lampOn : 0);   // lantern in art px for its reflection
+    day.gust = life.frontAt(view.cx);                          // the wind in the soundscape follows the front
+    life.frame(t, day, { x: pose.x + boatSway, y: pose.y - boatBob });
+    if (boatFront) boatFront.visible = life.walkerInBoat();
     parts.forEach((p) => {
       const k = kOf(p.k);
       p.o.position.x = p.x - cam.x * k + (p.o === boatGroup ? boatSway : 0);
@@ -451,6 +560,16 @@ export async function createCove(canvas, { onProgress } = {}) {
     pass(brightMat, rtA);
     blur(rtA, rtB, 1, 0, 1); blur(rtB, rtA, 0, 1, 1);
     blur(rtA, rtB, 1, 0, 2); blur(rtB, rtA, 0, 1, 2);
+
+    const rays = day.rays || { amt: 0 };
+    if (rays.amt > 0.001) {
+      raysMat.uniforms.uLight.value.set(rays.x / ART_W, 1 - rays.y / ART_H);
+      raysMat.uniforms.uThr.value = rays.thr;
+      raysMat.uniforms.uRadius.value = 0.22;
+      pass(raysMat, rtR);
+      comp.uRaysAt.value.set(rays.x, rays.y);
+    }
+    comp.uRays.value.set(rays.col ? rays.col[0] : 1, rays.col ? rays.col[1] : 1, rays.col ? rays.col[2] : 1, rays.amt);
 
     const sdb = renderer.getDrawingBufferSize(new V2());
     comp.uStage.value.copy(sdb);
@@ -476,8 +595,13 @@ export async function createCove(canvas, { onProgress } = {}) {
     tick,
     setSpotlight(x, y, r, amount) { comp.uSpot.value.set(x, y, r, amount); },
     setFade(f) { comp.uFade.value = f; },
-    ripple(x, y) { ripples[ripIdx].set(x, y, t, 1); ripIdx = (ripIdx + 1) % ripples.length; },
+    ripple: rippleAt,
     meteor: launchMeteor,
+    leap: life.debug.leap,
+    gust: life.debug.gust,
+    shadow: life.debug.shadow,
+    boatState() { return { y: boatPhys.y, theta: boatPhys.th }; },
+    boatPose() { const p = boatAt(day.d); return { x: p.x, y: p.y, flip: p.flip, sail: p.sail }; },
     sampleWater: waterAt,
     sampleOpenSky: skyAt,
     render,

@@ -95,16 +95,29 @@ def clean_sea_path():
     blur_l = .299 * blur[..., 0] + .587 * blur[..., 1] + .114 * blur[..., 2]
 
     # Reference illumination without the sun path: interpolate across the band per row.
+    # Only window pixels with water around them count. Where the pier or a rock cuts a hole
+    # in the plate, that side has nothing to measure, so the row uses the other side alone.
+    den = ndi.gaussian_filter(wm, (3, 9))
     spread = 24.0 + np.maximum(wy - 352.0, 0) * 0.11
     half = spread * 1.55 + 14
     ref = np.zeros_like(blur)
+    keep = np.zeros(h, bool)
     for y in range(h):
         hw = half[y, 0]
         xl = int(np.clip(SUN_X - hw - x0, 0, w - 1))
         xr = int(np.clip(SUN_X + hw - x0, 0, w - 1))
         # Median of a short window just outside each side of the band.
-        left = np.median(blur[y, max(0, xl - 12):xl + 1], 0)
-        right = np.median(blur[y, xr:min(w, xr + 13)], 0)
+        sides = []
+        for win in (slice(max(0, xl - 12), xl + 1), slice(xr, min(w, xr + 13))):
+            ok = den[y, win] > 0.5
+            sides.append(np.median(blur[y, win][ok], 0) if ok.sum() >= 4 else None)
+        left, right = sides
+        if left is None and right is None:
+            keep[y] = True  # no water on either side to measure: leave the row as painted
+            ref[y] = blur[y]
+            continue
+        left = right if left is None else left
+        right = left if right is None else right
         t = np.clip((xx[y] - xl) / max(1, xr - xl), 0, 1)[:, None]
         ref[y] = left * (1 - t) + right * t
     ref_l = .299 * ref[..., 0] + .587 * ref[..., 1] + .114 * ref[..., 2]
@@ -115,7 +128,7 @@ def clean_sea_path():
     out = rgb * (gain[..., None] * tint)
     # Clamp sparkle peaks to the brightness of the surrounding water.
     out = np.minimum(out, ref * 1.18 + 6)
-    k = band[..., None] * (a[..., None] > 0)
+    k = band[..., None] * (a[..., None] > 0) * ~keep[:, None, None]
     res = rgb * (1 - k) + out * k
     res = np.concatenate([res.clip(0, 255), plate[..., 3:4]], -1).astype(np.uint8)
     Image.fromarray(res, "RGBA").save(ASSETS / "layer3-clean.png", optimize=True)

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lantern Cove</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' rx='3' fill='%231e1610'/%3E%3Cg fill='%23c28c56'%3E%3Crect x='7' y='1' width='2' height='2'/%3E%3Crect x='5' y='3' width='6' height='1'/%3E%3Crect x='4' y='4' width='8' height='1'/%3E%3Crect x='4' y='5' width='1' height='6'/%3E%3Crect x='11' y='5' width='1' height='6'/%3E%3Crect x='4' y='11' width='8' height='1'/%3E%3Crect x='5' y='12' width='6' height='1'/%3E%3C/g%3E%3Crect x='5' y='5' width='6' height='6' fill='%23f7c98a'/%3E%3Crect x='7' y='6' width='2' height='4' fill='%23fff4dc'/%3E%3C/svg%3E">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,6 +15,68 @@
 <div class="cove" id="cove">
   <img class="poster" id="poster" src="assets/scene.png" alt="A pixel-art coastal sunset with a cottage, a lighthouse, an old oak, a sailboat and a distant castle" width="1672" height="941">
   <canvas class="gl" id="gl" aria-hidden="true"></canvas>
+  <div class="scrim scrim-top" aria-hidden="true"></div>
+  <div class="scrim scrim-bottom" aria-hidden="true"></div>
+  <div class="hover-label" id="hover-label" aria-hidden="true"></div>
+
+  <header class="topbar ui">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 12 16" aria-hidden="true" shape-rendering="crispEdges">
+        <g fill="#8a6a47"><rect x="5" y="0" width="2" height="1"/><rect x="4" y="1" width="4" height="1"/><rect x="2" y="2" width="8" height="2"/><rect x="2" y="4" width="1" height="8"/><rect x="9" y="4" width="1" height="8"/><rect x="2" y="12" width="8" height="2"/><rect x="4" y="14" width="4" height="1"/></g>
+        <rect x="3" y="4" width="6" height="8" fill="#f7c98a"/>
+        <rect x="5" y="4" width="2" height="8" fill="#8a6a47" opacity=".45"/>
+      </svg>
+      <div class="brand-text">
+        <h1>Lantern Cove</h1>
+        <p class="clockline"><span>North Coast</span><span class="sep" aria-hidden="true">·</span><time id="clock">6:42 PM</time><span class="sep" aria-hidden="true">·</span><span id="period">Golden hour</span></p>
+      </div>
+    </div>
+    <div class="tools" role="toolbar" aria-label="Scene controls">
+      <button class="icon-btn" id="btn-sound" type="button" aria-pressed="false" aria-label="Turn sound on" data-tip="Sound · M"></button>
+      <button class="icon-btn" id="btn-motion" type="button" aria-pressed="true" aria-label="Pause the scene" data-tip="Pause · Space"></button>
+      <button class="icon-btn" id="btn-full" type="button" aria-label="Enter fullscreen" data-tip="Fullscreen · F"></button>
+    </div>
+  </header>
+
+  <section class="card" id="card" aria-live="polite" aria-labelledby="card-title">
+    <p class="card-kicker"><span class="card-n" id="card-n"></span><span id="card-place"></span><span class="card-when" id="card-when"></span></p>
+    <h2 id="card-title"></h2>
+    <p class="card-poem" id="card-poem"></p>
+    <div class="card-nav">
+      <button type="button" id="card-prev" aria-label="Previous place">‹ Previous</button>
+      <button type="button" id="card-close">Close</button>
+      <button type="button" id="card-next" aria-label="Next place">Next ›</button>
+    </div>
+  </section>
+
+  <footer class="dock ui">
+    <div class="timebar">
+      <output class="time-bubble" id="time-bubble" for="time">6:42 PM</output>
+      <input type="range" id="time" min="0" max="1000" step="1" value="0" aria-label="Time of day">
+      <div class="time-marks" aria-hidden="true"><span style="--at:6%">Golden hour</span><span style="--at:52%">Night</span><span style="--at:84%">Dawn</span></div>
+    </div>
+    <nav class="stops" aria-label="Places">
+      <button type="button" class="stop stop-wander" id="btn-wander" aria-pressed="false">Wander</button>
+      <button type="button" class="stop" data-story="oak"><span class="n">01</span>The Oak</button>
+      <button type="button" class="stop" data-story="house"><span class="n">02</span>Hearth</button>
+      <button type="button" class="stop" data-story="lighthouse"><span class="n">03</span>Beacon</button>
+      <button type="button" class="stop" data-story="boat"><span class="n">04</span>Sail</button>
+      <button type="button" class="stop" data-story="castle"><span class="n">05</span>Citadel</button>
+      <button type="button" class="stop" data-story="sun"><span class="n">06</span>Last Light</button>
+      <button type="button" class="stop" data-story="dock"><span class="n">07</span>The Pier</button>
+    </nav>
+  </footer>
+
+  <div class="intro" id="intro">
+    <p class="intro-title">Lantern Cove</p>
+    <p class="intro-sub">A story in the fading light</p>
+    <p class="intro-load" id="intro-load">Lighting the lanterns…</p>
+  </div>
+  <div class="rotate" id="rotate">
+    <div class="rotate-phone" aria-hidden="true"></div>
+    <p class="rotate-text">Rotate your phone to enjoy the view</p>
+    <button class="rotate-skip" id="rotate-skip" type="button">Continue in portrait</button>
+  </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script type="module" src="js/main.js"></script>

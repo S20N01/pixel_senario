@@ -1,26 +1,92 @@
 # Lantern Cove
 
-![Lantern Cove preview](lantern-cove.gif)
+![Lantern Cove, from golden hour through the night to dawn](assets/lantern-cove.gif)
 
-An interactive pixel-art coastal sunset presented as a 2.5D scene in Three.js. Its seven image layers shift at different depths as you move through the scene. Hover, tap or keyboard-focus the lighthouse, oak, cottage, boat, castle, sun or pier for a short poem. Use the story rail to explore each place, or **Surprise me** to discover one at random.
+Lantern Cove is a living pixel-art painting of a medieval coast. The cove keeps its own time. The sun goes down behind the castle, windows and lanterns light up, and a boatman sails home to the pier and walks up to his cottage by lantern light. Bats circle the towers, and the moon lays a silver road across the sea until dawn. Everything renders in the browser with Three.js and hand-written shaders, and the soundscape is synthesised live with WebAudio. There are no sound files.
 
-The preview GIF shows the moving water reflection, lighthouse story interaction and a ripple on the water.
+## A night in the cove
 
-## What moves
-- **Depth:** seven cut-out layers (sky, mountains, castle island, sea, lighthouse cliff, cottage, foreground oak) shift at distinct speeds with pointer movement, creating a stronger 2.5D parallax effect with a slow ambient drift.
-- **Wind:** oak canopy, pines, island trees, bushes and foreground flowers sway in separate masked areas, so the breeze moves plants while keeping rocks and roofs steady.
-- **Water and sky:** the sea ripples with a broken reflection that follows the moving sun, clouds drift, and pixel-style fog rolls over the water.
-- **Time of day:** a separate sun disk moves below the horizon, the cove darkens into night, then dawn rises again in a slow loop.
-- **Small things:** birds flap, the flag ripples, the boat rocks, the lighthouse beam turns, windows flicker, fireflies drift, smoke rises and pointed leaves tumble through the air.
-- **Scene controls:** browse the seven stories, discover one at random, pause or resume animation, and view the scene fullscreen. Reduced-motion preferences start the animation paused.
-- **Touch the water:** hotspot markers glow on hover or focus, and clicking open water sends a ripple across the surface.
+The scene loops through golden hour, sunset, dusk, night, before dawn, dawn and day every 3½ minutes.
+
+- **Light.**
+  - The low sun throws soft god rays, and haze thickens with distance.
+  - After dusk the stars come out, and a faint Milky Way crosses the sky at the deepest hour.
+  - The moon rises, crosses and sets, silvering the cloud edges near it. Its path on the water dims when it slips behind cloud.
+- **Lamps.**
+  - The cottage windows, the door lanterns, the lighthouse and the castle each go on and off on their own schedule.
+  - Fog near a lamp glows with its light.
+  - The castle windows and the boat's lantern shine on the water as broken columns of light.
+- **People.**
+  - At nightfall the boatman sails in from his mooring, furls the sail at the end of the pier, lights his lantern and walks home. Soon after he is in, the upstairs windows go dark.
+  - Before dawn he walks back down, sets his lantern in the boat, hoists the sail and turns back out to his mooring.
+  - His lantern swings on its hook and lights the stones as he passes.
+  - Now and then a shadow crosses a lit window.
+- **Nature.**
+  - Gusts of wind sweep across the cove from left to right: trees bend, leaves tear loose, the flag snaps, the chimney smoke leans and a dark ripple runs over the sea.
+  - Fish leap and splash. Their ripples, like the ones you make, travel across the water and rock the boat.
+  - Bats circle the castle at night, birds cross the sky by day, and fireflies drift.
+- **Sound** (off until you turn it on).
+  - The sea in slow swells and wind that follows the gusts.
+  - Crickets and an owl at night, gulls by day.
+  - A castle bell that tolls the hour, and a lute playing in an old mode.
+  - Opening a place plays a short chime and brings up its own sounds: the hearth's crackle, the boat's creaking hull, water lapping at the pier.
+
+## Explore
+
+- Click or tap the oak, the cottage, the lighthouse, the boat, the castle, the sun (or the moon) or the pier to read a short poem. The poems change after dark.
+- Drag to look around. Scroll or pinch to zoom in up to 3×. Double-click or double-tap to return to the full view.
+- Drag the time bar to choose the hour. **Wander** tours the places by itself.
+- Click the water to send a ripple, or the night sky for a shooting star.
+- On a phone, turn it sideways for the full view. If you hold it upright, the page asks you to rotate it, and you can choose to continue in portrait.
+
+| Key | Action |
+|---|---|
+| 1–7 | Open a place |
+| ← → | Previous or next place |
+| Esc | Close the poem |
+| Space | Pause or play |
+| M | Sound on or off |
+| F | Fullscreen |
+
+If you prefer reduced motion, the scene starts paused and the camera cuts instead of gliding. Without WebGL the page shows the still painting, and the poems still open.
 
 ## Run it
-Serve the folder with any static server, for example `python3 -m http.server`, then open `http://localhost:8000`. It will not work from `file://`. Three.js loads from cdnjs (r128). If WebGL is unavailable the page falls back to the flat `scene.png`.
+
+Serve the folder with any static server, then open http://localhost:8000:
+
+```
+python3 -m http.server
+```
+
+It does not work from `file://`. Three.js r128 loads from cdnjs and the fonts from Google Fonts.
+
+These URL parameters help with screenshots and debugging:
+
+- `?phase=0.5`: time of day, from 0 (golden hour) to 1
+- `?still=1`: start paused
+- `?t=12`: animation time in seconds
+- `?story=lighthouse`: open a place
+- `?debug=1`: exposes `window.__cove`
+
+## How it is made
+
+The original painting, `assets/scene.png`, is cut into seven depth plates: sky, mountains, castle island, sea, lighthouse cliff, cottage and foreground. Masks mark where wind and water move them. The renderer draws the plates into a 1672 × 941 target, one texel per pixel of the painting. It then adds bloom and light shafts and scales the result to the screen with a sharp pixel filter. One grading step recolours every plate for the time of day and lights the windows from a light map. Night is real darkness with real lamps, not a dimmed copy of the picture.
 
 ## Files
-- `index.html`: page, popups and the Three.js scene
-- `layer0-6.png`, `layer0-dynamic.png`, `layer3-dynamic.png`, `mask*.png`, `flower-mask.png`, `layers.json`: depth layers and the wind, flower, water and cloud masks
-- `bird0-6.png`, `flag.png`, `boat.png`, `sprites.json`: animated sprites
-- `scene.png`: the original artwork; `sun.png` and the dynamic sea/sky plates separate the sunset for animation (`python3 tools/build_sunset_layers.py` regenerates them)
-- `tools/`: scripts that trace the layers, export them from `scene_clean.png` and build the clean sunset plates
+
+- `index.html`, `css/cove.css`: the page and its interface.
+- `js/main.js`: start-up, time, camera, gestures, keyboard, places and wander.
+- `js/scene.js`, `js/shaders.js`: the Three.js renderer and its GLSL.
+- `js/daycycle.js`: the time-of-day model (colour keys, sun, moon, lamps, clock).
+- `js/boatpath.js`: where the boat is at each hour, and its sail.
+- `js/life.js`: the boatman's walk, bats, fish, gusts and window shadows.
+- `js/audio.js`: the procedural soundscape.
+- `js/stories.js`, `js/ui.js`, `js/view.js`: places and poems, interface wiring, view maths.
+- `assets/`:
+  - The painting and its plates: `scene.png`, `layer0-6.png`, `layers.json`, `mask*.png`, `flower-mask.png`.
+  - The sky and sea without the painted sun: `layer0-dynamic.png`, `layer3-clean.png`.
+  - The light map and the open-sky mask: `lights.png`, `sky-open.png`.
+  - Sprites: `bird0-6.png`, `flag.png`, `sprites.json`.
+  - The boat in layers (wake, reflection, sail, furled sail, hull, lantern, boatman, near side of the hull): `boat-layers.png`, cut from `boat.png`.
+  - This preview: `lantern-cove.gif`.
+- `tools/`: the Python scripts that cut the plates and built the masks and maps. `build_boat_layers.py` lifts the painted boat out of the sea so it can sail. They need numpy, scipy, Pillow and, for the segmentation scripts, OpenCV.
