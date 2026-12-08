@@ -116,26 +116,33 @@ function frame(now) {
 }
 
 function busy() {
+  const aim = parallaxAim();
   return (
     playing ||
     !!tween ||
     spot.t < spot.dur ||
     Math.abs(vel.x) > 0.5 ||
     Math.abs(vel.y) > 0.5 ||
-    Math.abs(par.tx * 1.08 - par.x) > 0.002 ||
-    Math.abs(par.ty * 1.08 - par.y) > 0.002
+    Math.abs(aim.x - par.x) > 0.002 ||
+    Math.abs(aim.y - par.y) > 0.002
   );
 }
 
+// Where the parallax is heading: the scene follows the pointer like a camera, and drifts slowly while nobody steers.
+// The drift moves with animation time, so it holds still while the scene is paused.
+function parallaxAim() {
+  const idle = 1 - clamp(Math.hypot(par.tx, par.ty), 0, 1);
+  return {
+    x: par.tx * 1.08 + Math.sin(animT * 0.17) * 0.24 * idle,
+    y: par.ty * 1.08 + Math.cos(animT * 0.13) * 0.18 * idle,
+  };
+}
+
 function update(rdt, adt) {
-  // The scene follows the pointer like a camera; idle drift fades while the visitor steers.
-  const amount = clamp(Math.hypot(par.tx, par.ty), 0, 1),
-    idle = 1 - amount;
-  const dx = par.tx * 1.08 + Math.sin(animT * 0.17) * 0.24 * idle;
-  const dy = par.ty * 1.08 + Math.cos(animT * 0.13) * 0.18 * idle;
-  const follow = 1 - Math.exp(-rdt * 7.0);
-  par.x += (dx - par.x) * follow;
-  par.y += (dy - par.y) * follow;
+  const aim = parallaxAim(),
+    follow = 1 - Math.exp(-rdt * 7.0);
+  par.x += (aim.x - par.x) * follow;
+  par.y += (aim.y - par.y) * follow;
   cove.setParallax(par.x, par.y);
 
   if (focusId === 'boat') {
