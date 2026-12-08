@@ -2,7 +2,7 @@
 
 Requires numpy, scipy and pillow.
 
-Outputs in assets/:
+Outputs in art/masters/:
   lights.png    8-bit RGB.
                 R = emissive strength of lit windows and lanterns (0..255)
                 G = warm light pool the lamps cast on nearby surfaces (0..255)
@@ -10,15 +10,12 @@ Outputs in assets/:
                     120 lanterns, 160 lighthouse, 200 castle)
   sky-open.png  8-bit L. 255 where the sky is open (cloud-free) so stars can show.
 """
-from pathlib import Path
-
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
+from paths import ART_MASTERS, ART_SOURCE
 
-ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "assets"
 
 # (box x0, y0, x1, y1, group, lum_lo, lum_hi, needs dark surround)
 ZONES = [
@@ -44,7 +41,7 @@ def sm(a, b, x):
 
 
 def build_lights():
-    scene = np.asarray(Image.open(ASSETS / "scene.png").convert("RGB")).astype(np.float32)
+    scene = np.asarray(Image.open(ART_SOURCE / "scene.png").convert("RGB")).astype(np.float32)
     r, g, b = scene[..., 0], scene[..., 1], scene[..., 2]
     h, w = r.shape
     lum = .299 * r + .587 * g + .114 * b
@@ -75,12 +72,12 @@ def build_lights():
     pool = np.clip(pool / np.percentile(pool[pool > 0.002], 99.5), 0, 1) ** 0.8
 
     out = np.stack([np.round(emit.clip(0, 1) * 255), np.round(pool * 255), gid.astype(np.float32) * 40], -1)
-    Image.fromarray(out.clip(0, 255).astype(np.uint8), "RGB").save(ASSETS / "lights.png", optimize=True)
+    Image.fromarray(out.clip(0, 255).astype(np.uint8), "RGB").save(ART_MASTERS / "lights.png", optimize=True)
 
 
 def build_sky_open():
     h, w = 941, 1672
-    sky = np.asarray(Image.open(ASSETS / "layer0-dynamic.png").convert("RGBA")).astype(np.float32)
+    sky = np.asarray(Image.open(ART_MASTERS / "layer0-dynamic.png").convert("RGBA")).astype(np.float32)
     # layer0-dynamic has origin (-26,-26) and covers world rows 0..752 only; the rest is non-sky.
     skyw = np.zeros((h, w, 4), np.float32)
     skyw[:753, :] = sky[26:779, 26:26 + w]
@@ -101,7 +98,7 @@ def build_sky_open():
     open_ = (1 - sm(0.15, 0.6, cloud)) * sm(0.5, 0.9, alpha)
     # Horizon haze: no stars just above the horizon (y ~ 352).
     open_ *= 1 - sm(250, 330, np.arange(h)[:, None].astype(np.float32))
-    Image.fromarray(np.round(open_.clip(0, 1) * 255).astype(np.uint8), "L").save(ASSETS / "sky-open.png", optimize=True)
+    Image.fromarray(np.round(open_.clip(0, 1) * 255).astype(np.uint8), "L").save(ART_MASTERS / "sky-open.png", optimize=True)
 
 
 if __name__ == "__main__":

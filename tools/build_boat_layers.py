@@ -2,19 +2,18 @@
 
 The painted boat is part of the sea plate. This script makes it a separate object the scene can move:
 
-1. Repaints the sea under the mooring in assets/layer3.png. The light level comes from the water left and
+1. Repaints the sea under the mooring in art/masters/layer3.png. The light level comes from the water left and
    right of the hole; the wave texture is quilted from 10 px blocks of nearby open water (min-error seams).
-   The source is tools/layer3-painted.png, the plate as exported with the boat, so the script can be rerun.
-2. Cuts assets/boat.png into eight 250 x 240 layers and writes them side by side to assets/boat-layers.png,
+   The source is art/source/layer3-painted.png, the plate as exported with the boat, so the script can be rerun.
+2. Cuts art/source/boat.png into eight 250 x 240 layers and writes them side by side to art/masters/boat-layers.png,
    in this order: wake, reflection, sail, furled sail, hull, lantern, man, front.
    'front' is the near side of the hull alone, drawn over anyone standing in the boat.
    The hull layer has the planking painted in where the man sat and the lantern stood.
-3. Fills the boat's hole in assets/mask3.png, so waves move where the boat used to be.
-4. Rebuilds assets/layer3-clean.png from the new plate (build_sunset_layers.clean_sea_path).
+3. Fills the boat's hole in art/masters/mask3.png, so waves move where the boat used to be.
+4. Rebuilds art/masters/layer3-clean.png from the new plate (build_sunset_layers.clean_sea_path).
 
 Requires numpy, scipy and pillow.
 """
-from pathlib import Path
 import shutil
 
 import numpy as np
@@ -22,8 +21,8 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 from numpy.lib.stride_tricks import sliding_window_view as swv
 
-TOOLS = Path(__file__).resolve().parent
-ASSETS = TOOLS.parent / "assets"
+from paths import ART_MASTERS, ART_SOURCE
+
 X0, Y0 = 811, 350          # sea plate origin in art space
 BX, BY = 1225, 465         # boat sprite origin in art space
 LAYERS = ['wake', 'refl', 'sail', 'furl', 'base', 'lamp', 'man', 'front']
@@ -31,7 +30,7 @@ LAYERS = ['wake', 'refl', 'sail', 'furl', 'base', 'lamp', 'man', 'front']
 # ---------------------------------------------------------------- 1. the sea under the mooring
 
 def hole_mask(h, w):
-    patch = np.asarray(Image.open(str(TOOLS / 'boatpatch.png')).convert('RGBA'))[..., 3].astype(np.float32) / 255
+    patch = np.asarray(Image.open(str(ART_SOURCE / 'boatpatch.png')).convert('RGBA'))[..., 3].astype(np.float32) / 255
     T = np.zeros((h, w), np.float32)
     T[BY - Y0:BY - Y0 + 240, BX - X0:BX - X0 + 250] = patch
     hb = ndi.binary_dilation(T > 0.01, iterations=6)
@@ -183,7 +182,7 @@ WATERLINE = curve([(44, 126), (50, 141), (56, 157), (67, 160.5), (80, 162), (100
 SAIL_FOOT = 135.0                       # the sail drops onto the far gunwale
 
 def build():
-    B = np.asarray(Image.open(str(ASSETS / 'boat.png')).convert('RGBA')).astype(np.float32)
+    B = np.asarray(Image.open(str(ART_SOURCE / 'boat.png')).convert('RGBA')).astype(np.float32)
     rgb, a = B[..., :3], B[..., 3]
     lum = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
     yy, xx = np.mgrid[0:BH, 0:BW]
@@ -263,7 +262,7 @@ def build():
 
 def water_layers(layer3_rgba):
     """Wake (light) and reflection (dark) as their own see-through layers, measured against plain water."""
-    scene = np.asarray(Image.open(str(ASSETS / 'scene.png')).convert('RGB')).astype(np.float32)[BY:BY + BH, BX:BX + BW]
+    scene = np.asarray(Image.open(str(ART_SOURCE / 'scene.png')).convert('RGB')).astype(np.float32)[BY:BY + BH, BX:BX + BW]
     bg = layer3_rgba[BY - Y0:BY - Y0 + BH, BX - X0:BX - X0 + BW, :3].astype(np.float32)
     w = np.array([0.299, 0.587, 0.114], np.float32)
     Lp, Lb = scene @ w, bg @ w
@@ -300,21 +299,21 @@ def fill_mask(m):
 
 
 def main():
-    painted = TOOLS / 'layer3-painted.png'
+    painted = ART_SOURCE / 'layer3-painted.png'
     if not painted.exists():
-        shutil.copy(ASSETS / 'layer3.png', painted)
+        shutil.copy(ART_MASTERS / 'layer3.png', painted)
     L3 = np.asarray(Image.open(painted).convert('RGBA'))
     sea, _, _ = repaint(L3)
-    Image.fromarray(sea, 'RGBA').save(ASSETS / 'layer3.png', optimize=True)
+    Image.fromarray(sea, 'RGBA').save(ART_MASTERS / 'layer3.png', optimize=True)
 
     layers, _, _ = build()
     wake, refl = water_layers(sea)
     layers.update(wake=wake, refl=refl)
     atlas = np.concatenate([layers[k] for k in LAYERS], 1)
-    Image.fromarray(np.clip(atlas, 0, 255).astype(np.uint8), 'RGBA').save(ASSETS / 'boat-layers.png', optimize=True)
+    Image.fromarray(np.clip(atlas, 0, 255).astype(np.uint8), 'RGBA').save(ART_MASTERS / 'boat-layers.png', optimize=True)
 
-    m = np.asarray(Image.open(ASSETS / 'mask3.png').convert('L')).astype(np.float32)
-    Image.fromarray((fill_mask(m) * 255).round().astype(np.uint8), 'L').save(ASSETS / 'mask3.png', optimize=True)
+    m = np.asarray(Image.open(ART_MASTERS / 'mask3.png').convert('L')).astype(np.float32)
+    Image.fromarray((fill_mask(m) * 255).round().astype(np.uint8), 'L').save(ART_MASTERS / 'mask3.png', optimize=True)
 
     import build_sunset_layers
     build_sunset_layers.clean_sea_path()

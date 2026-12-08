@@ -10,10 +10,21 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500;1,600&family=Pixelify+Sans:wght@500;600&display=swap">
 <link rel="stylesheet" href="css/cove.css">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/scene.js">
+<link rel="modulepreload" href="js/view.js">
+<link rel="modulepreload" href="js/daycycle.js">
+<link rel="modulepreload" href="js/schedule.js">
+<link rel="modulepreload" href="js/boatpath.js">
+<link rel="modulepreload" href="js/shaders.js">
+<link rel="modulepreload" href="js/life.js">
+<link rel="modulepreload" href="js/stories.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/audio.js">
 </head>
 <body>
 <div class="cove" id="cove">
-  <img class="poster" id="poster" src="assets/scene.png" alt="A pixel-art coastal sunset with a cottage, a lighthouse, an old oak, a sailboat and a distant castle" width="1672" height="941">
+  <img class="poster" id="poster" src="assets/poster.webp" fetchpriority="high" alt="A pixel-art coastal sunset with a cottage, a lighthouse, an old oak, a sailboat and a distant castle" width="1672" height="941">
   <canvas class="gl" id="gl" aria-hidden="true"></canvas>
   <div class="scrim scrim-top" aria-hidden="true"></div>
   <div class="scrim scrim-bottom" aria-hidden="true"></div>

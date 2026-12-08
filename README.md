@@ -1,6 +1,6 @@
 # Lantern Cove
 
-![Lantern Cove, from golden hour through the night to dawn](assets/lantern-cove.gif)
+![Lantern Cove, from golden hour through the night to dawn](docs/media/lantern-cove.gif)
 
 Lantern Cove is a living pixel-art painting of a medieval coast. The cove keeps its own time. The sun goes down behind the castle, windows and lanterns light up, and a boatman sails home to the pier and walks up to his cottage by lantern light. Bats circle the towers, and the moon lays a silver road across the sea until dawn. Everything renders in the browser with Three.js and hand-written shaders, and the soundscape is synthesised live with WebAudio. There are no sound files.
 
@@ -33,7 +33,7 @@ The scene loops through golden hour, sunset, dusk, night, before dawn, dawn and 
 
 ### The way home
 
-![At night the boatman sails to the pier and walks home with his lantern; at dawn he returns and sails back out](assets/the-way-home.gif)
+![At night the boatman sails to the pier and walks home with his lantern; at dawn he returns and sails back out](docs/media/the-way-home.gif)
 
 Close up on the pier: the boat comes in and the boatman carries his lantern home. Then, at dawn, he comes back down and sails out to his mooring. The sailing is sped up, but his walk plays at its real pace.
 
@@ -76,7 +76,7 @@ These URL parameters help with screenshots and debugging:
 
 ## How it is made
 
-The original painting, `assets/scene.png`, is cut into seven depth plates: sky, mountains, castle island, sea, lighthouse cliff, cottage and foreground. Masks mark where wind and water move them. The renderer draws the plates into a 1672 × 941 target, one texel per pixel of the painting. It then adds bloom and light shafts and scales the result to the screen with a sharp pixel filter. One grading step recolours every plate for the time of day and lights the windows from a light map. Night is real darkness with real lamps, not a dimmed copy of the picture.
+The original painting, `art/source/scene.png`, is cut into seven depth plates: sky, mountains, castle island, sea, lighthouse cliff, cottage and foreground. Masks mark where wind and water move them. The renderer draws the plates into a 1672 × 941 target, one texel per pixel of the painting. It then adds bloom and light shafts and scales the result to the screen with a sharp pixel filter. One grading step recolours every plate for the time of day and lights the windows from a light map. Night is real darkness with real lamps, not a dimmed copy of the picture.
 
 ## Files
 
@@ -89,11 +89,13 @@ The original painting, `assets/scene.png`, is cut into seven depth plates: sky, 
 - `js/life.js`: the boatman's walk, bats, fish, gusts and window shadows.
 - `js/audio.js`: the procedural soundscape.
 - `js/stories.js`, `js/ui.js`, `js/view.js`: places and poems, interface wiring, view maths.
-- `assets/`:
-  - The painting and its plates: `scene.png`, `layer0-6.png`, `layers.json`, `mask*.png`, `flower-mask.png`.
-  - The sky and sea without the painted sun: `layer0-dynamic.png`, `layer3-clean.png`.
-  - The light map and the open-sky mask: `lights.png`, `sky-open.png`.
-  - Sprites: `bird0-6.png`, `flag.png`, `boatman.png` (his walk, painted by `tools/build_boatman.py`), `sprites.json`.
-  - The boat in layers (wake, reflection, sail, furled sail, hull, lantern, boatman, near side of the hull): `boat-layers.png`, cut from `boat.png`.
-  - The previews: `lantern-cove.gif` (the whole cycle) and `the-way-home.gif` (the boat at the pier).
-- `tools/`: the Python scripts that cut the plates and built the masks and maps. `build_boat_layers.py` lifts the painted boat out of the sea so it can sail. They need numpy, scipy, Pillow and, for the segmentation scripts, OpenCV.
+- `assets/`: only what the site loads, all written by `tools/optimize_assets.py`:
+  - The seven depth plates and their masks: `layer0-dynamic.webp` (the sky without the painted sun), `layer1-6.webp`, `layer3-clean.webp` (the sea without the painted sun path), `mask*.webp`, `flower-mask.webp`, `layers.json`.
+  - The light map and the open-sky mask: `lights.webp`, `sky-open.webp`.
+  - Sprites: `birds.webp` (seven birds in one atlas), `flag.webp`, `boatman.webp` (his walk, painted by `tools/build_boatman.py`), `sprites.json`.
+  - The boat in layers (wake, reflection, sail, furled sail, hull, lantern, boatman, near side of the hull): `boat-layers.webp`.
+  - `poster.webp`: the painting, shown while the scene loads and when WebGL is not available.
+- `art/source/`: the original painting `scene.png` and the hand-made inputs the tools start from, such as `boat.png` and `layer0.png`.
+- `art/masters/`: the lossless PNG and JSON masters the tools write. `tools/optimize_assets.py` turns them into the small files in `assets/`.
+- `docs/media/`: the previews, `lantern-cove.gif` (the whole cycle) and `the-way-home.gif` (the boat at the pier).
+- `tools/`: the Python scripts that cut the plates and built the masks and maps, and `optimize_assets.py`, which writes `assets/` from `art/`. `build_boat_layers.py` lifts the painted boat out of the sea so it can sail. They need numpy, scipy, Pillow and, for the segmentation scripts, OpenCV.

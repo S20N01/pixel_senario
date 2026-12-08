@@ -2,18 +2,16 @@
 
 Requires numpy, scipy and pillow.
 """
-from pathlib import Path
 import math
 
 import numpy as np
 from PIL import Image, ImageFilter
 from scipy import ndimage as ndi
 
+from paths import ART_MASTERS, ART_SOURCE
 
-ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "assets"
 SUN_X, SUN_Y = 1133, 285
-SOURCE = Image.open(ASSETS / "scene.png").convert("RGBA")
+SOURCE = Image.open(ART_SOURCE / "scene.png").convert("RGBA")
 FILL = SOURCE.filter(ImageFilter.GaussianBlur(18)).load()
 
 
@@ -57,9 +55,9 @@ def smoothstep(e0, e1, x):
 
 def clean_sky():
     """Write layer0-dynamic.png; the sky cutout's origin is (-26, -26) in layers.json."""
-    sky = Image.open(ASSETS / "layer0.png").convert("RGBA")
+    sky = Image.open(ART_SOURCE / "layer0.png").convert("RGBA")
     cleaned = clean_sun(sky, -26, -26)
-    target = ASSETS / "layer0-dynamic.png"
+    target = ART_MASTERS / "layer0-dynamic.png"
     if target.exists():
         old = np.asarray(Image.open(target).convert("RGBA"))
         if np.array_equal(old, np.asarray(cleaned)):
@@ -74,7 +72,7 @@ def clean_sea_path():
     side, so the wave texture stays but the added glow goes. Writes layer3-clean.png.
     """
     x0, y0 = 811, 350  # layer3 origin in world space
-    plate = np.asarray(Image.open(ASSETS / "layer3.png").convert("RGBA")).astype(np.float32)
+    plate = np.asarray(Image.open(ART_MASTERS / "layer3.png").convert("RGBA")).astype(np.float32)
     rgb, a = plate[..., :3], plate[..., 3] / 255
     h, w = a.shape
     lum = .299 * rgb[..., 0] + .587 * rgb[..., 1] + .114 * rgb[..., 2]
@@ -131,7 +129,7 @@ def clean_sea_path():
     k = band[..., None] * (a[..., None] > 0) * ~keep[:, None, None]
     res = rgb * (1 - k) + out * k
     res = np.concatenate([res.clip(0, 255), plate[..., 3:4]], -1).astype(np.uint8)
-    Image.fromarray(res, "RGBA").save(ASSETS / "layer3-clean.png", optimize=True)
+    Image.fromarray(res, "RGBA").save(ART_MASTERS / "layer3-clean.png", optimize=True)
 
 
 if __name__ == "__main__":

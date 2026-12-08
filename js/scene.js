@@ -49,10 +49,9 @@ export async function createCove(canvas, { onProgress } = {}) {
   /* ---------- assets ---------- */
   const [meta, spr] = await Promise.all([getJSON('assets/layers.json'), getJSON('assets/sprites.json')]);
   if (!meta || !spr) return null;
-  const urls = new Set(['assets/lights.png', 'assets/sky-open.png', 'assets/flag.png', 'assets/boat-layers.png', 'assets/flower-mask.png', 'assets/layer3-clean.png', 'assets/boatman.png']);
-  const layerFile = (m) => (m.i === 0 ? 'assets/layer0-dynamic.png' : 'assets/layer' + m.i + '.png');
+  const urls = new Set(['assets/lights.webp', 'assets/sky-open.webp', 'assets/flag.webp', 'assets/boat-layers.webp', 'assets/flower-mask.webp', 'assets/layer3-clean.webp', 'assets/boatman.webp', 'assets/birds.webp']);
+  const layerFile = (m) => (m.i === 0 ? 'assets/layer0-dynamic.webp' : 'assets/layer' + m.i + '.webp');
   meta.forEach((m) => { urls.add(layerFile(m)); if (m.mask) urls.add('assets/' + m.mask); });
-  spr.birds.forEach((b, i) => urls.add('assets/bird' + i + '.png'));
   const total = urls.size;
   let loaded = 0;
   const images = {};
@@ -68,19 +67,19 @@ export async function createCove(canvas, { onProgress } = {}) {
     return t;
   }
   const tex = (u) => mkTex(images[u]);
-  const boatmanTex = mkTex(images['assets/boatman.png']);       // pixel art: no smoothing between frames or into the light mask
+  const boatmanTex = mkTex(images['assets/boatman.webp']);       // pixel art: no smoothing between frames or into the light mask
   if (boatmanTex) { boatmanTex.minFilter = THREE.NearestFilter; boatmanTex.magFilter = THREE.NearestFilter; }
-  const waterPx = readPixels(images['assets/mask3.png']);
-  const skyPx = readPixels(images['assets/sky-open.png']);
+  const waterPx = readPixels(images['assets/mask3.webp']);
+  const skyPx = readPixels(images['assets/sky-open.webp']);
 
   /* ---------- shared uniforms ---------- */
   const ripples = []; for (let i = 0; i < 6; i++) ripples.push(new V4(0, 0, 0, 0));
   const U = {
     uTime: { value: 0 }, uGust: { value: 1 }, uScale: { value: 1 },
     uMul: { value: new V3(1, 1, 1) }, uAdd: { value: new V3(0, 0, 0) }, uSat: { value: 1 },
-    tLights: { value: tex('assets/lights.png') }, uGroups: { value: new V4(1, 1, 1, 1) }, uGroup5: { value: 1 },
+    tLights: { value: tex('assets/lights.webp') }, uGroups: { value: new V4(1, 1, 1, 1) }, uGroup5: { value: 1 },
     uPool: { value: 0 }, uLampColor: { value: new V3(1.0, 0.72, 0.42) }, uLampTint: { value: new V3(1, 1, 1) }, uNight: { value: 0 },
-    tSkyOpen: { value: tex('assets/sky-open.png') }, uStars: { value: 0 }, uSkyTop: { value: 1 }, uSkyHz: { value: new V3() },
+    tSkyOpen: { value: tex('assets/sky-open.webp') }, uStars: { value: 0 }, uSkyTop: { value: 1 }, uSkyHz: { value: new V3() },
     uMeteor: { value: new V4(0, 0, -1, 1) }, uRefl: { value: 1 }, uMoonPath: { value: new V3() }, uMoonCol: { value: new V3(0.56, 0.62, 0.76) },
     uRipples: { value: ripples }, uSmoke: { value: 1 },
     uFogTint: { value: new V3(0.95, 0.92, 0.88) }, uFogA: { value: 1 }, uFlies: { value: 0.15 },
@@ -111,8 +110,8 @@ export async function createCove(canvas, { onProgress } = {}) {
     const map = tex(layerFile(m));
     if (!map) return;
     const mask = m.mask ? tex('assets/' + m.mask) : null;
-    const fm = m.i === 6 ? tex('assets/flower-mask.png') : null;
-    const clean = m.i === 3 ? tex('assets/layer3-clean.png') : null;
+    const fm = m.i === 6 ? tex('assets/flower-mask.webp') : null;
+    const clean = m.i === 3 ? tex('assets/layer3-clean.webp') : null;
     const mat = shader(S.LAYER_FRAG, {
       map: { value: map }, mask: { value: mask || map }, hasMask: { value: mask ? 1 : 0 },
       flowerMask: { value: fm || map }, hasFlowerMask: { value: fm ? 1 : 0 },
@@ -188,9 +187,9 @@ export async function createCove(canvas, { onProgress } = {}) {
     .forEach((g) => addGlow(g[0], g[1], g[2], 0.30, 0xffc070, 63, 5, { f: g[4], group: g[3] - 1, na: 0.35, nb: 1.0 }));
 
   /* ---------- flag ---------- */
-  if (spr.flag && images['assets/flag.png']) {
+  if (spr.flag && images['assets/flag.webp']) {
     const fb = spr.flag;
-    const fm = shader(S.SPRITE_FRAG, { map: { value: tex('assets/flag.png') }, uAlpha: { value: 1 } }, { vertexShader: S.FLAG_VERT });
+    const fm = shader(S.SPRITE_FRAG, { map: { value: tex('assets/flag.webp') }, uAlpha: { value: 1 } }, { vertexShader: S.FLAG_VERT });
     const fmesh = new THREE.Mesh(new THREE.PlaneGeometry(fb[2], fb[3], 29, 1), fm);
     fmesh.geometry.translate(fb[2] / 2, 0, 0);
     fmesh.renderOrder = 53; fmesh.frustumCulled = false; scene.add(fmesh);
@@ -202,10 +201,10 @@ export async function createCove(canvas, { onProgress } = {}) {
   // flipGroup turns the hull about its centre (sprite px 112; the pivot is 125) so the boat can head either way.
   let boatGroup = null, boatPart = null, flipGroup = null, boatFront = null, boatGlow = null, boatSpark = null;
   const bu = {};                                               // uniforms shared by the boat's two meshes
-  if (images['assets/boat-layers.png']) {
+  if (images['assets/boat-layers.webp']) {
     const pvx = 1350, pvy = 615;
     Object.assign(bu, {
-      tBoat: { value: tex('assets/boat-layers.png') }, tWater: { value: tex('assets/mask3.png') },
+      tBoat: { value: tex('assets/boat-layers.webp') }, tWater: { value: tex('assets/mask3.webp') },
       uSail: { value: 1 }, uFurl: { value: 0 }, uMan: { value: 1 }, uWake: { value: 0 }, uLayerOnly: { value: -1 }, uXf: { value: new V4() },
     });
     boatGroup = new THREE.Group();
@@ -229,17 +228,22 @@ export async function createCove(canvas, { onProgress } = {}) {
     boatPart = par(boatGroup, pvx, -pvy, 3);
   }
 
-  /* ---------- birds: two wings swing about the body ---------- */
+  /* ---------- birds: two wings swing about the body; all seven share one atlas ---------- */
   const birds = [];
+  const birdTex = tex('assets/birds.webp'), birdImg = images['assets/birds.webp'];
   spr.birds.forEach((box, i) => {
-    const tx = tex('assets/bird' + i + '.png'); if (!tx) return;
+    if (!birdTex) return;
     const w = box[2], h = box[3], half = w / 2;
+    const [ax, ay] = spr.birdAtlas[i], AW = birdImg.width, AH = birdImg.height;
     const grp = new THREE.Group();
-    function wing(u0, u1, left) {
+    function wing(u0, u1, left) {                              // u0..u1: the wing's share of the bird, left to right
       const g = new THREE.PlaneGeometry(half, h);
       const uv = g.attributes.uv;
-      for (let q = 0; q < uv.count; q++) uv.setX(q, u0 + (u1 - u0) * uv.getX(q));
-      const m = new THREE.Mesh(g, shader(S.SPRITE_FRAG, { map: { value: tx }, uAlpha: uBirdAlpha }));
+      for (let q = 0; q < uv.count; q++) {                     // into the bird's rect in the atlas (v = 1 is the image's top row)
+        const x = u0 + (u1 - u0) * uv.getX(q), y = uv.getY(q);
+        uv.setXY(q, (ax + x * w) / AW, 1 - (ay + (1 - y) * h) / AH);
+      }
+      const m = new THREE.Mesh(g, shader(S.SPRITE_FRAG, { map: { value: birdTex }, uAlpha: uBirdAlpha }));
       m.renderOrder = 47; m.frustumCulled = false;
       m.position.set(left ? -half / 2 : half / 2, h * 0.15, 0);
       const pivot = new THREE.Group(); pivot.add(m); grp.add(pivot);

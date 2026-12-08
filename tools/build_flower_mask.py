@@ -1,11 +1,8 @@
 """Create the soft wind mask for foreground flowers in layer6.png."""
-from pathlib import Path
-
 from PIL import Image, ImageDraw, ImageFilter
 
+from paths import ART_MASTERS
 
-ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "assets"
 SCALE = 2
 WIDTH, HEIGHT = 1699, 967  # layer6.png; its world-space origin is (-26, 0)
 mask = Image.new("L", (WIDTH * SCALE, HEIGHT * SCALE), 0)
@@ -34,4 +31,4 @@ for x, y, lean in blooms:
     draw.line((point(x + lean * 2, min(y + 29, 938)), branch), fill=175, width=4 * SCALE)
 
 mask = mask.filter(ImageFilter.GaussianBlur(2.5 * SCALE)).resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
-mask.save(ASSETS / "flower-mask.png", optimize=True)
+mask.save(ART_MASTERS / "flower-mask.png", optimize=True)

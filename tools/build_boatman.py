@@ -1,21 +1,21 @@
 """Paint the walking boatman: a side-on figure at the painting's own pixel size, in the painted boatman's greys.
 
-Writes assets/boatman.png: frames side by side, each W x H, facing right, feet on the bottom row.
+Writes art/masters/boatman.png: frames side by side, each W x H, facing right, feet on the bottom row.
 Frames 0-5 are the walk cycle, frame 6 is standing. The lower half of the sheet (rows H..2H) is a light mask:
 the front edge of the figure, which the lantern he carries lights at night.
 
 Requires numpy and pillow.
 """
-from pathlib import Path
 import math
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-ASSETS = Path(__file__).resolve().parents[1] / "assets"
+from paths import ART_MASTERS
+
 W, H = 32, 68
 
-# Sampled from the boatman painted in the boat (assets/boat.png): outline, shadow, coat, lit coat, highlight.
+# Sampled from the boatman painted in the boat (art/source/boat.png): outline, shadow, coat, lit coat, highlight.
 OUT, DARK, MID, LIGHT, HI = (40, 34, 32), (56, 49, 46), (74, 66, 60), (92, 82, 74), (112, 100, 89)
 SKIN, SKIN_D, BOOT, HATBAND = (150, 112, 88), (116, 84, 66), (34, 28, 26), (48, 40, 37)
 
@@ -157,7 +157,7 @@ def main():
         sheet[:H, i * W:(i + 1) * W] = rgba
         sheet[H:, i * W:(i + 1) * W, :3] = light[..., None]
         sheet[H:, i * W:(i + 1) * W, 3] = 255
-    Image.fromarray(sheet, "RGBA").save(ASSETS / "boatman.png", optimize=True)
+    Image.fromarray(sheet, "RGBA").save(ART_MASTERS / "boatman.png", optimize=True)
     print("boatman.png", sheet.shape, "hand", HAND)
 
 
