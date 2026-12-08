@@ -214,7 +214,8 @@ from the live scene. Both are described in [tools/README.md](tools/README.md).
 
 A push to `main` runs CI. When it passes, `pages.yml` stages the site (`npm run stage`) and publishes it to GitHub
 Pages. The staged copy puts every file under `v/<content hash>/`, so a new deploy never mixes with scripts and styles
-cached from the last one.
+cached from the last one. Building and deploying are separate jobs, so if a deploy fails, re-running the failed job
+publishes the build that was already made.
 
 ## Credits
 
