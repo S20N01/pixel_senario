@@ -5,6 +5,7 @@
 **Goal:** Cut the first load from about 10 MB to under 2 MB with no visible change to the scene.
 
 **Architecture:**
+
 - The lossless PNG masters move to `art/`, and one script, `tools/optimize_assets.py`, writes the WebP files the site ships to `assets/`.
 - The renderer loads the same textures under new names. The seven bird sprites become one atlas.
 - A seeded before/after render of fixed moments proves nothing changed.
@@ -36,9 +37,11 @@
 ### Task 1: Baseline renders (before any change)
 
 **Files:**
+
 - Scratch only (not in the repo): `$SCRATCH/scripts/capserve.py` (add a seeded `Math.random` injection), `$SCRATCH/verify/before/*.png`.
 
 **Interfaces:**
+
 - Produces: 21 stills named `<moment>-<view>.png` at 1120×630, plus a seeded harness reused by Task 5.
   - Moments: `golden 0.02`, `sunset 0.15`, `dusk 0.30`, `night 0.50`, `dawn 0.80`, `day 0.93`.
   - Views:
@@ -55,6 +58,7 @@
 ### Task 2: Masters in art/, and the optimizer
 
 **Files:**
+
 - Create:
   - `tools/paths.py` (`ROOT`, `SOURCE = ROOT/'art/source'`, `MASTERS = ROOT/'art/masters'`, `ASSETS = ROOT/'assets'`)
   - `tools/optimize_assets.py`
@@ -65,6 +69,7 @@
 - Modify (paths only, from `tools/paths.py`): `tools/build_boatman.py`, `tools/build_flower_mask.py`, `tools/build_boat_layers.py`, `tools/build_night_maps.py`, `tools/build_sunset_layers.py`. Sources come from `SOURCE`, and outputs go to `MASTERS`.
 
 **Interfaces:**
+
 - Produces `assets/`:
   - `layer0-dynamic.webp`, `layer1.webp` … `layer6.webp`, `layer3-clean.webp`, `boat-layers.webp`
   - `mask0/2/3/4/6.webp`, `flower-mask.webp`, `sky-open.webp`, `lights.webp`
@@ -85,6 +90,7 @@
 ### Task 3: Renderer and page load the new files
 
 **Files:**
+
 - Modify `js/scene.js`:
   - the URL set and `layerFile`: `.webp`;
   - `birds.webp` plus `spr.birdAtlas`;
@@ -94,6 +100,7 @@
   - `<link rel="modulepreload">` for every module in `js/`.
 
 **Interfaces:**
+
 - Consumes: the file names and `birdAtlas` from Task 2.
 
 - [x] **Step 1:** Make the edits.
@@ -105,6 +112,7 @@
 ### Task 4: References and docs
 
 **Files:**
+
 - Modify `README.md`:
   - "Files", the assets list: WebP, the bird atlas, the poster, `art/` and `tools/optimize_assets.py`;
   - "How it is made": `art/source/scene.png`.

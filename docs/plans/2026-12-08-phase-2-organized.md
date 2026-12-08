@@ -5,6 +5,7 @@
 **Goal:** Give every file one clear purpose and place, with nothing broken, duplicated or tied to one machine, and with no change to what the site renders.
 
 **Architecture:**
+
 - The JS modules move into folders by responsibility: `core/`, `world/`, `render/`, `ui/` and `audio/`. `main.js` stays at the top as the orchestrator.
 - Shared helpers live once in `core/math.js`. Three.js is vendored and reached only through `core/three.js`.
 - Every tool resolves its paths from the repo root. The three one-time origin scripts become readable and write to a scratch folder, never over `art/`.
@@ -35,6 +36,7 @@
 ### Task 1: Vendor Three.js and add the core modules
 
 **Files:**
+
 - Create:
   - `vendor/three/three.min.js` (r128, from cdnjs)
   - `vendor/three/LICENSE` (MIT, as in the file's header)
@@ -48,6 +50,7 @@
 ### Task 2: Folders and shared helpers
 
 **Files:** move with plain `mv` (nothing staged):
+
 - `js/view.js` → `js/core/view.js`
 - `js/daycycle.js`, `schedule.js`, `boatpath.js`, `stories.js` → `js/world/`
 - `js/scene.js`, `shaders.js`, `life.js` → `js/render/`
@@ -55,6 +58,7 @@
 - `js/audio.js` → `js/audio/audio.js`
 
 **Interfaces:**
+
 - `core/math.js` replaces the local copies in `audio`, `boatpath`, `daycycle`, `life`, `main` and `scene`. `daycycle.js` stops exporting helpers.
 - `ss(` and audio's `smooth(` become `smoothstep(`.
 - `render/scene.js` and `render/life.js` import `THREE` from `core/three.js`. `life` no longer receives it through `ctx`.
@@ -66,6 +70,7 @@
 ### Task 3: Tools
 
 **Files:**
+
 - Modify:
   - `tools/paths.py`: add `ORIGIN = ROOT / "build" / "origin"` (git-ignored scratch output).
   - `tools/build_flower_mask.py`: a docstring with its input and output.
@@ -91,6 +96,7 @@
 ### Task 4: Housekeeping and the share image
 
 **Files:**
+
 - Create `.gitignore` (`node_modules/`, `__pycache__/`, `.venv/`, `build/`, OS files) and `.editorconfig` (UTF-8, LF, final newline; 2 spaces, or 4 for Python; 120 columns).
 - Create `assets/share.jpg`: a 1200×630 golden-hour frame, written by `record_previews.py share-card`.
 - Modify `index.html`:

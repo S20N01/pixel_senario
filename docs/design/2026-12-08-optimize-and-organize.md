@@ -41,23 +41,25 @@ Lantern Cove will be shown two ways: as a **live link** people open, and as a **
 
 ## Approaches considered
 
-| | Approach | Trade-off | Decision |
-|---|---|---|---|
-| A | **No build step.** Optimize the assets, reorganize the code, add dev-only tooling (lint, format, tests, checks) and CI. | Keeps the code exactly as it runs. "Hand-written, no bundler" is part of the project's story. Minifying the JS would save little (about 150 KB of JS against 7 MB of images). | **Chosen** |
-| B | Vite build plus the same cleanup. | Industry-standard look, but more config and a publishing pipeline for almost no speed gain. Invites a Three.js upgrade that would risk the look. | Not now. A's structure keeps B a small step later. |
-| C | Images only. | Fast, but leaves the organization and quality work undone. | Rejected |
+|     | Approach                                                                                                                | Trade-off                                                                                                                                                                     | Decision                                           |
+| --- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| A   | **No build step.** Optimize the assets, reorganize the code, add dev-only tooling (lint, format, tests, checks) and CI. | Keeps the code exactly as it runs. "Hand-written, no bundler" is part of the project's story. Minifying the JS would save little (about 150 KB of JS against 7 MB of images). | **Chosen**                                         |
+| B   | Vite build plus the same cleanup.                                                                                       | Industry-standard look, but more config and a publishing pipeline for almost no speed gain. Invites a Three.js upgrade that would risk the look.                              | Not now. A's structure keeps B a small step later. |
+| C   | Images only.                                                                                                            | Fast, but leaves the organization and quality work undone.                                                                                                                    | Rejected                                           |
 
 ## Design
 
 ### 1. Lighter (the load)
 
 **What's heavy today:**
+
 - Seven plate PNGs, plus `layer0-dynamic` and `layer3-clean`: about 4.9 MB.
 - The 2.7 MB `scene.png` poster.
 - About 0.6 MB of masks, maps and sprites.
 - Three.js from cdnjs.
 
 **The changes:**
+
 - **Colour plates** (`layer0-dynamic`, `layer1`–`layer6`, `layer3-clean`, `boat-layers`) become lossy WebP at quality about 90. The alpha channel stays lossless, and the colour under transparent pixels is kept exact (`exact`), so texture filtering at plate edges is unchanged. Measured: 4.9 MB → about 0.6 MB.
 - **Data images** (`mask*`, `flower-mask`, `sky-open`, `lights`) become lossless WebP. Their pixels are read as data (`getImageData` and lookups in the shaders), so they must not change.
 - **Pixel sprites** (`boatman`, `flag`, birds) stay lossless. The seven bird PNGs merge into one atlas next to `sprites.json`, which means fewer requests and a tidier `assets/`.
@@ -66,6 +68,7 @@ Lantern Cove will be shown two ways: as a **live link** people open, and as a **
 - **Target:** under 2 MB transferred on first load, with no change in the rendered scene.
 
 **Verification:**
+
 - Render fixed moments (golden hour, sunset, dusk, night, dawn, day), at full view and at two zoomed views, before and after. Compare them by eye and by PSNR.
 - Run the existing timeline checks.
 

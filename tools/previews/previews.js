@@ -31,7 +31,8 @@ function timeline(keys, s0, s1) {
     if (s <= keys[0][0]) return keys[0][1];
     for (let i = 1; i < keys.length; i++) {
       if (s <= keys[i][0]) {
-        const [a, va] = keys[i - 1], [b, vb] = keys[i];
+        const [a, va] = keys[i - 1],
+          [b, vb] = keys[i];
         return va + ((vb - va) * (s - a)) / (b - a);
       }
     }
@@ -45,12 +46,17 @@ function timeline(keys, s0, s1) {
 
 /** The boatman's feet x at scene second s, or null while he is indoors. */
 function feetX(s) {
-  const d = (s / CYCLE_SECONDS) % 1, w = walkerAt(d, boatAt(d));
+  const d = (s / CYCLE_SECONDS) % 1,
+    w = walkerAt(d, boatAt(d));
   return w ? w.feet.x : null;
 }
 
 function wayHome() {
-  const E = EVE.map(T), M = MORN.map(T), sails = T(SAILS), docks = T(DOCKS), push = T(PUSH_OFF);
+  const E = EVE.map(T),
+    M = MORN.map(T),
+    sails = T(SAILS),
+    docks = T(DOCKS),
+    push = T(PUSH_OFF);
   const moored = push + MOORING_TRIP;
   let leaves = E[7]; // he walks out of view on his way home ...
   while (feetX(leaves) !== null && feetX(leaves) > EDGE_X) leaves += 0.01;
@@ -58,14 +64,38 @@ function wayHome() {
   while (feetX(enters) === null || feetX(enters) < EDGE_X) enters += 0.01;
 
   const evening = timeline(
-    [[sails, 5], [docks - 2, 5], [docks, 2], [E[1] - CUT, 2], [E[1], WALK], [E[2] - CUT, WALK], [E[2], 1.5],
-      [E[5] - CUT, 1.5], [E[5], WALK]],
-    sails - 0.5, leaves + 0.3,
+    [
+      [sails, 5],
+      [docks - 2, 5],
+      [docks, 2],
+      [E[1] - CUT, 2],
+      [E[1], WALK],
+      [E[2] - CUT, WALK],
+      [E[2], 1.5],
+      [E[5] - CUT, 1.5],
+      [E[5], WALK],
+    ],
+    sails - 0.5,
+    leaves + 0.3,
   );
   const morning = timeline(
-    [[enters, WALK], [M[3] - CUT, WALK], [M[3], 1.5], [M[4] - CUT, 1.5], [M[4], WALK], [M[5] - CUT, WALK], [M[5], 1.5],
-      [M[6], 1.5], [M[6] + 0.3, 2], [push + 0.8, 2], [push + 2.5, 5], [moored - 2.5, 5], [moored - 0.3, 1.5]],
-    enters - 0.1, moored + 1.9,
+    [
+      [enters, WALK],
+      [M[3] - CUT, WALK],
+      [M[3], 1.5],
+      [M[4] - CUT, 1.5],
+      [M[4], WALK],
+      [M[5] - CUT, WALK],
+      [M[5], 1.5],
+      [M[6], 1.5],
+      [M[6] + 0.3, 2],
+      [push + 0.8, 2],
+      [push + 2.5, 5],
+      [moored - 2.5, 5],
+      [moored - 0.3, 1.5],
+    ],
+    enters - 0.1,
+    moored + 1.9,
   );
   return [
     { frames: evening, hold: [0.8, 0.8] },
@@ -78,22 +108,32 @@ function wayHome() {
 export const PREVIEWS = {
   'lantern-cove': {
     out: 'docs/media/lantern-cove.gif',
-    canvas: [1920, 1080], size: [640, 360], colors: 256, frame: 0.17,
+    canvas: [1920, 1080],
+    size: [640, 360],
+    colors: 256,
+    frame: 0.17,
     view: FULL_VIEW,
-    sets: () => [{
-      frames: Array.from({ length: 40 }, (_, k) => ({ s: (k * CYCLE_SECONDS) / 40, dt: CYCLE_SECONDS / 40 })),
-      hold: [0.92, 0.17],
-    }],
+    sets: () => [
+      {
+        frames: Array.from({ length: 40 }, (_, k) => ({ s: (k * CYCLE_SECONDS) / 40, dt: CYCLE_SECONDS / 40 })),
+        hold: [0.92, 0.17],
+      },
+    ],
   },
   'the-way-home': {
     out: 'docs/media/the-way-home.gif',
-    canvas: [1120, 630], size: [560, 315], colors: 96, frame: FRAME,
+    canvas: [1120, 630],
+    size: [560, 315],
+    colors: 96,
+    frame: FRAME,
     view: PIER_VIEW,
     sets: wayHome,
   },
   'share-card': {
     out: 'assets/share.jpg',
-    canvas: [2400, 1260], size: [1200, 630], quality: 86,
+    canvas: [2400, 1260],
+    size: [1200, 630],
+    quality: 86,
     view: FULL_VIEW,
     sets: () => [{ frames: [{ s: T(0.02), dt: 0 }] }],
   },

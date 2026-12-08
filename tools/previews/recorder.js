@@ -28,7 +28,8 @@ async function sceneReady() {
 async function record(name) {
   const p = PREVIEWS[name];
   if (!p) throw new Error(`no preview named "${name}"; known: ${Object.keys(PREVIEWS).join(', ')}`);
-  const api = await sceneReady(), cove = api.cove;
+  const api = await sceneReady(),
+    cove = api.cove;
   const [w, h] = p.canvas;
 
   // the canvas at the preview's size, whatever the window (the server pins devicePixelRatio to 1)
@@ -41,20 +42,30 @@ async function record(name) {
 
   const sets = p.sets();
   const total = sets.reduce((n, set) => n + set.frames.length, 0);
-  await post(`/record/${name}/begin`, JSON.stringify({
-    out: p.out, size: p.size, colors: p.colors, frame: p.frame, quality: p.quality,
-    sets: sets.map((set) => ({ count: set.frames.length, hold: set.hold })),
-  }));
+  await post(
+    `/record/${name}/begin`,
+    JSON.stringify({
+      out: p.out,
+      size: p.size,
+      colors: p.colors,
+      frame: p.frame,
+      quality: p.quality,
+      sets: sets.map((set) => ({ count: set.frames.length, hold: set.hold })),
+    }),
+  );
 
   const copy = document.createElement('canvas');
-  copy.width = w; copy.height = h;
+  copy.width = w;
+  copy.height = h;
   const ctx = copy.getContext('2d');
   const phase = (s) => (((s / CYCLE_SECONDS) % 1) + 1) % 1;
   let index = 0;
   for (const { frames } of sets) {
     let s = frames[0].s - WARM_UP;
     for (let i = 0; i < frames.length; i++) {
-      const f = frames[i], ds = f.s - s, dt = i === 0 ? WARM_UP : f.dt;
+      const f = frames[i],
+        ds = f.s - s,
+        dt = i === 0 ? WARM_UP : f.dt;
       const n = Math.max(1, Math.ceil(Math.max(dt, Math.abs(ds)) / 0.04)); // small steps, as the live scene ticks
       for (let k = 1; k <= n; k++) {
         cove.setPhase(phase(s + (ds * k) / n));

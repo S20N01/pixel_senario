@@ -45,14 +45,14 @@ Close up on the pier: the boat comes in and the boatman carries his lantern home
 - Click the water to send a ripple, or the night sky for a shooting star.
 - On a phone, turn it sideways for the full view. If you hold it upright, the page asks you to rotate it, and you can choose to continue in portrait.
 
-| Key | Action |
-|---|---|
-| 1–7 | Open a place |
-| ← → | Previous or next place |
-| Esc | Close the poem |
-| Space | Pause or play |
-| M | Sound on or off |
-| F | Fullscreen |
+| Key   | Action                 |
+| ----- | ---------------------- |
+| 1–7   | Open a place           |
+| ← →   | Previous or next place |
+| Esc   | Close the poem         |
+| Space | Pause or play          |
+| M     | Sound on or off        |
+| F     | Fullscreen             |
 
 If you prefer reduced motion, the scene starts paused and the camera cuts instead of gliding. Without WebGL the page shows the still painting, and the poems still open.
 

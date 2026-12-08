@@ -7,7 +7,6 @@ import { THREE } from '../core/three.js';
 import { OUT, EVE, MORN, WALK_PATH, polyLen, sec } from '../world/schedule.js';
 import { GRADE } from './shaders.js';
 
-
 // The lantern's iron frame takes the time of day's light; its glass glows when lit and goes dark (graded) when not.
 const LANTERN_FRAG = `
 uniform sampler2D map; uniform float uAlpha; uniform float uFrame; uniform float uFrames; uniform float uLit; varying vec2 vUv;
@@ -46,32 +45,59 @@ const BAT_UP = ['#.....#', '##...##', '.#####.', '...#...'];
 const BAT_DOWN = ['..###..', '.#####.', '##...##', '#.....#'];
 const FISH = ['.###.#', '######', '.###.#'];
 
-const WINDOWS = [[222, 458, 0], [408, 458, 0], [205, 541, 1], [280, 541, 1], [348, 552, 1]];
+const WINDOWS = [
+  [222, 458, 0],
+  [408, 458, 0],
+  [205, 541, 1],
+  [280, 541, 1],
+  [348, 552, 1],
+];
 
 /* ---------- the boatman's day: a pure function of the day phase d, timed by schedule.js ---------- */
-function polyAt(pts, arc) {                                // point at a distance along a polyline
-  let a = clamp(arc, 0, polyLen(pts)), i = 1;
+function polyAt(pts, arc) {
+  // point at a distance along a polyline
+  let a = clamp(arc, 0, polyLen(pts)),
+    i = 1;
   if (pts.length < 2) return { x: pts[0][0], y: pts[0][1] };
-  for (; i < pts.length - 1; i++) { const sl = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (a <= sl) break; a -= sl; }
-  const sl = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]), f = a / (sl || 1);
+  for (; i < pts.length - 1; i++) {
+    const sl = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (a <= sl) break;
+    a -= sl;
+  }
+  const sl = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]),
+    f = a / (sl || 1);
   return { x: lerp(pts[i - 1][0], pts[i][0], f), y: lerp(pts[i - 1][1], pts[i][1], f) };
 }
-const HOME = EVE[EVE.length - 1];                          // through the cottage door
-const DROP = 28;                                           // art px the lantern sinks into the hull
-const STEP = 22 / 3;                                       // art px per walk frame: a planted foot stays put (tools/build_boatman.py)
+const HOME = EVE[EVE.length - 1]; // through the cottage door
+const DROP = 28; // art px the lantern sinks into the hull
+const STEP = 22 / 3; // art px per walk frame: a planted foot stays put (tools/build_boatman.py)
 
 // Boat-local points are sprite px; the boat state bp is the pivot in art px (sway and bob included).
-const SEAT = [127, 158], LAMP_SPOT = [98, 158], BOW_IN = [62, 158];
-const HOP = [[1117, 828], [1098, 822], [1074, 826]];       // bow, a step down, the pier end
+const SEAT = [127, 158],
+  LAMP_SPOT = [98, 158],
+  BOW_IN = [62, 158];
+// bow, a step down, the pier end
+const HOP = [
+  [1117, 828],
+  [1098, 822],
+  [1074, 826],
+];
 const inBoat = (bp, s) => [bp.x - 125 + s[0], bp.y - 150 + s[1]];
 const at = (s) => (bp) => [inBoat(bp, s)];
 const hop = (bp) => [inBoat(bp, BOW_IN)].concat(HOP);
 const PATH_BACK = WALK_PATH.slice().reverse();
-const seg = (a, b, pts, face, o) => Object.assign({ a, b, pts, face, walk: false, drop: () => 0, lit: () => 1, lift: false }, o);
-const E = EVE, M = MORN;
-const NIGHT = [                                            // stands as the boat's own figure, fetches and lights his lantern, walks home
+const seg = (a, b, pts, face, o) =>
+  Object.assign({ a, b, pts, face, walk: false, drop: () => 0, lit: () => 1, lift: false }, o);
+const E = EVE,
+  M = MORN;
+const NIGHT = [
+  // stands as the boat's own figure, fetches and lights his lantern, walks home
   seg(E[0], E[1], at(SEAT), -1, { drop: () => DROP, lit: () => 0 }),
-  seg(E[1], E[2], (bp) => [inBoat(bp, SEAT), inBoat(bp, LAMP_SPOT)], -1, { walk: true, drop: () => DROP, lit: () => 0 }),
+  seg(E[1], E[2], (bp) => [inBoat(bp, SEAT), inBoat(bp, LAMP_SPOT)], -1, {
+    walk: true,
+    drop: () => DROP,
+    lit: () => 0,
+  }),
   seg(E[2], E[3], at(LAMP_SPOT), -1, { drop: (f) => DROP * (1 - smoothstep(0, 1, f)), lit: () => 0 }),
   seg(E[3], E[4], at(LAMP_SPOT), -1, { lit: (f) => smoothstep(0, 1, f) }),
   seg(E[4], E[5], at(LAMP_SPOT), -1),
@@ -79,7 +105,8 @@ const NIGHT = [                                            // stands as the boat
   seg(E[6], E[7], hop, -1, { walk: true, lift: true }),
   seg(E[7], E[8], () => PATH_BACK, -1, { walk: true }),
 ];
-const DAWN = [                                             // walks down, steps in, sets his lantern down, sits as the boat's own figure
+const DAWN = [
+  // walks down, steps in, sets his lantern down, sits as the boat's own figure
   seg(M[0], M[1], () => WALK_PATH, 1, { walk: true }),
   seg(M[1], M[2], (bp) => hop(bp).reverse(), 1, { walk: true, lift: true }),
   seg(M[2], M[3], (bp) => [inBoat(bp, BOW_IN), inBoat(bp, LAMP_SPOT)], 1, { walk: true }),
@@ -87,75 +114,124 @@ const DAWN = [                                             // walks down, steps 
   seg(M[4], M[5], (bp) => [inBoat(bp, LAMP_SPOT), inBoat(bp, SEAT)], 1, { walk: true, drop: () => DROP, lit: () => 0 }),
   seg(M[5], M[6], at(SEAT), 1, { drop: () => DROP, lit: () => 0 }),
 ];
-const FADE = sec(0.735);                                   // he fades in at the door and out on the doorstep
+const FADE = sec(0.735); // he fades in at the door and out on the doorstep
 
 export function walkerAt(d, bp) {
   const night = d < OUT;
-  const alpha = night ? smoothstep(E[0], E[1], d) * (1 - smoothstep(HOME - FADE, HOME, d)) : smoothstep(OUT, OUT + FADE, d) * (1 - smoothstep(M[5], M[6], d));
+  const alpha = night
+    ? smoothstep(E[0], E[1], d) * (1 - smoothstep(HOME - FADE, HOME, d))
+    : smoothstep(OUT, OUT + FADE, d) * (1 - smoothstep(M[5], M[6], d));
   if (alpha <= 0.0005) return null;
   const table = night ? NIGHT : DAWN;
-  let sg = table[0]; for (const q of table) if (d >= q.a) sg = q;
-  const f = clamp((d - sg.a) / (sg.b - sg.a), 0, 1), pts = sg.pts(bp), arc = f * polyLen(pts);
+  let sg = table[0];
+  for (const q of table) if (d >= q.a) sg = q;
+  const f = clamp((d - sg.a) / (sg.b - sg.a), 0, 1),
+    pts = sg.pts(bp),
+    arc = f * polyLen(pts);
   const feet = polyAt(pts, arc);
   if (sg.lift) feet.y -= 3 * Math.sin(Math.PI * f);
   const face = sg.face;
   return {
-    alpha, face, walking: sg.walk, feet,
-    frame: sg.walk ? Math.floor(arc / STEP) % 6 : 6,        // 6 walk frames, one per STEP art px of path; 6 is standing
+    alpha,
+    face,
+    walking: sg.walk,
+    feet,
+    frame: sg.walk ? Math.floor(arc / STEP) % 6 : 6, // 6 walk frames, one per STEP art px of path; 6 is standing
     hand: { x: feet.x + face * 9, y: feet.y - 31 },
     inBoat: feet.x >= inBoat(bp, BOW_IN)[0] - 0.5,
-    k: 3 + 2 * (1 - smoothstep(1090, 1117, feet.x)),                // 3 in the boat, 5 on land
-    lanternDrop: sg.drop(f), lit: sg.lit(f),
+    k: 3 + 2 * (1 - smoothstep(1090, 1117, feet.x)), // 3 in the boat, 5 on land
+    lanternDrop: sg.drop(f),
+    lit: sg.lit(f),
   };
 }
 
 export function createLife(ctx) {
   const { U, S, scene, par, plane, glowMesh, shader, rippleAt, waterAt, boatPose, boatmanTex } = ctx;
 
-  function canvasTex(rows, palette, frames) {          // frames: list of row arrays, drawn side by side
-    const w = rows[0].length * frames.length, h = rows.length;
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  function canvasTex(rows, palette, frames) {
+    // frames: list of row arrays, drawn side by side
+    const w = rows[0].length * frames.length,
+      h = rows.length;
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
     const g = cv.getContext('2d');
-    frames.forEach((fr, fi) => fr.forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        const c = palette(row, x, y, fr);
-        if (!c) continue;
-        g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
-        g.fillRect(fi * row.length + x, y, 1, 1);
-      }
-    }));
+    frames.forEach((fr, fi) =>
+      fr.forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) {
+          const c = palette(row, x, y, fr);
+          if (!c) continue;
+          g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+          g.fillRect(fi * row.length + x, y, 1, 1);
+        }
+      }),
+    );
     const t = new THREE.CanvasTexture(cv);
-    t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+    t.minFilter = THREE.NearestFilter;
+    t.magFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
     return t;
   }
   const sprite = (w, h, order, k, map, frames, extra, frag) => {
-    const mat = shader(frag || UNLIT_FRAG, Object.assign({ map: { value: map }, uAlpha: { value: 1 }, uFrame: { value: 0 }, uFrames: { value: frames } }, extra));
+    const mat = shader(
+      frag || UNLIT_FRAG,
+      Object.assign(
+        { map: { value: map }, uAlpha: { value: 1 }, uFrame: { value: 0 }, uFrames: { value: frames } },
+        extra,
+      ),
+    );
     const mesh = plane(w, h, order, mat);
     return { mesh, mat, part: par(mesh, 0, 0, k) };
   };
 
   /* ---------- A: the boatman ---------- */
-  const lanternTex = canvasTex(LANTERN, (row, x) => (row[x] === '#' ? [34, 28, 26] : row[x] === 'g' ? [255, 214, 140] : null), [LANTERN]);
+  const lanternTex = canvasTex(
+    LANTERN,
+    (row, x) => (row[x] === '#' ? [34, 28, 26] : row[x] === 'g' ? [255, 214, 140] : null),
+    [LANTERN],
+  );
   const walker = sprite(32, 68, 64, 5, boatmanTex, 7, { uRim: { value: 0 } }, WALKER_FRAG);
   const lantern = sprite(7, 9, 65, 5, lanternTex, 1, { uLit: { value: 1 } }, LANTERN_FRAG);
-  const lamp = glowMesh(48, 0, 0xffc070, 66); lamp.part = par(lamp.mesh, 0, 0, 5);
-  const spill = glowMesh(60, 0, 0xffb060, 62); spill.part = par(spill.mesh, 322, -610, 5);
+  const lamp = glowMesh(48, 0, 0xffc070, 66);
+  lamp.part = par(lamp.mesh, 0, 0, 5);
+  const spill = glowMesh(60, 0, 0xffb060, 62);
+  spill.part = par(spill.mesh, 322, -610, 5);
 
   // Lantern pendulum, pivot at the hand (the rod's pivot sits L above the lantern ring's rest point).
-  const G = 340, L = 9, DAMP = 2.4;
+  const G = 340,
+    L = 9,
+    DAMP = 2.4;
   const pend = { on: false, th: 0, om: 0, x1: 0, x2: 0, frame: 0, walking: false, sign: 1 };
   function tickWalker(dt, d) {
     const w = walkerAt(d, boatPose());
-    if (!w) { pend.on = false; pend.th = pend.om = 0; return; }
+    if (!w) {
+      pend.on = false;
+      pend.th = pend.om = 0;
+      return;
+    }
     const hx = w.hand.x;
-    if (!pend.on) { pend.on = true; pend.x1 = pend.x2 = hx; pend.frame = w.frame; pend.walking = w.walking; pend.th = pend.om = 0; }
+    if (!pend.on) {
+      pend.on = true;
+      pend.x1 = pend.x2 = hx;
+      pend.frame = w.frame;
+      pend.walking = w.walking;
+      pend.th = pend.om = 0;
+    }
     if (dt <= 0) return;
     const a = clamp((hx - 2 * pend.x1 + pend.x2) / (dt * dt), -400, 400);
-    pend.x2 = pend.x1; pend.x1 = hx;
-    if (w.walking && pend.walking && w.frame !== pend.frame && (w.frame === 0 || w.frame === 3)) { pend.om += 0.35 * pend.sign; pend.sign = -pend.sign; }   // kick on footfalls only
-    pend.frame = w.frame; pend.walking = w.walking;
-    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+    pend.x2 = pend.x1;
+    pend.x1 = hx;
+    // kick on footfalls only
+    if (w.walking && pend.walking && w.frame !== pend.frame && (w.frame === 0 || w.frame === 3)) {
+      pend.om += 0.35 * pend.sign;
+      pend.sign = -pend.sign;
+    }
+    pend.frame = w.frame;
+    pend.walking = w.walking;
+    const n = Math.max(1, Math.ceil(dt * 120)),
+      h = dt / n;
     for (let i = 0; i < n; i++) {
       pend.om += (-(G / L) * Math.sin(pend.th) - DAMP * pend.om - (a / L) * Math.cos(pend.th)) * h;
       pend.th = clamp(pend.th + pend.om * h, -1.4, 1.4);
@@ -175,19 +251,28 @@ export function createLife(ctx) {
     spill.mesh.visible = doorI > 0.001;
     if (!w) return;
     walker.part.k = lantern.part.k = lamp.part.k = w.k;
-    const th = pend.th, sn = Math.sin(th), cs = Math.cos(th);
-    walker.part.x = Math.round(w.feet.x); walker.part.y = -Math.round(w.feet.y - 34);   // 68 px tall, feet on the bottom row
+    const th = pend.th,
+      sn = Math.sin(th),
+      cs = Math.cos(th);
+    walker.part.x = Math.round(w.feet.x);
+    walker.part.y = -Math.round(w.feet.y - 34); // 68 px tall, feet on the bottom row
     walker.mesh.scale.x = w.face;
-    walker.mat.uniforms.uFrame.value = w.frame; walker.mat.uniforms.uAlpha.value = w.alpha;
-    walker.mat.uniforms.uRim.value = w.lit * smoothstep(0.15, 0.6, night);   // the lantern only rims his coat in the dark
-    const ringX = w.hand.x + L * sn, ringY = w.hand.y - L + L * cs;
-    const lx = Math.round(ringX + 5 * sn), ly = Math.round(ringY + 5 * cs) + w.lanternDrop;
-    lantern.part.x = lx; lantern.part.y = -ly;
+    walker.mat.uniforms.uFrame.value = w.frame;
+    walker.mat.uniforms.uAlpha.value = w.alpha;
+    walker.mat.uniforms.uRim.value = w.lit * smoothstep(0.15, 0.6, night); // the lantern only rims his coat in the dark
+    const ringX = w.hand.x + L * sn,
+      ringY = w.hand.y - L + L * cs;
+    const lx = Math.round(ringX + 5 * sn),
+      ly = Math.round(ringY + 5 * cs) + w.lanternDrop;
+    lantern.part.x = lx;
+    lantern.part.y = -ly;
     lantern.mesh.rotation.z = -th;
-    lantern.mat.uniforms.uAlpha.value = w.alpha; lantern.mat.uniforms.uLit.value = w.lit;
+    lantern.mat.uniforms.uAlpha.value = w.alpha;
+    lantern.mat.uniforms.uLit.value = w.lit;
     const f = 1 + 0.12 * Math.sin(t * 9.1) * Math.sin(t * 3.3);
-    lamp.part.x = lx; lamp.part.y = -ly;
-    const dark = Math.min(1, pool / 0.9);                    // like the cottage lamps, his light fades into twilight
+    lamp.part.x = lx;
+    lamp.part.y = -ly;
+    const dark = Math.min(1, pool / 0.9); // like the cottage lamps, his light fades into twilight
     lamp.u.intensity.value = 0.55 * w.alpha * f * w.lit * (0.35 + 0.65 * dark);
     U.uWalker.value.set(lx, w.feet.y - 4, 70, 0.85 * w.alpha * f * w.lit * dark);
   }
@@ -201,7 +286,7 @@ export function createLife(ctx) {
     bats.push(b);
   }
   function frameBats(t, d) {
-    const alpha = smoothstep(0.36, 0.42, d) * (1 - smoothstep(0.70, 0.76, d));
+    const alpha = smoothstep(0.36, 0.42, d) * (1 - smoothstep(0.7, 0.76, d));
     for (const b of bats) {
       b.mesh.visible = alpha >= 0.01;
       if (!b.mesh.visible) continue;
@@ -214,49 +299,81 @@ export function createLife(ctx) {
   }
 
   /* ---------- C: leaping fish ---------- */
-  const fishTex = canvasTex(FISH, (row, x, y) => (row[x] === '#' ? (y === 0 ? [226, 232, 236] : [196, 206, 214]) : null), [FISH]);
+  const fishTex = canvasTex(
+    FISH,
+    (row, x, y) => (row[x] === '#' ? (y === 0 ? [226, 232, 236] : [196, 206, 214]) : null),
+    [FISH],
+  );
   const fishMesh = plane(6, 3, 44, shader(S.SPRITE_FRAG, { map: { value: fishTex }, uAlpha: { value: 1 } }));
   const fishPart = par(fishMesh, 0, 0, 3);
   fishMesh.visible = false;
   const fish = { on: false, x: 0, y: 0, y0: 0, vx: 0, vy: 0, g: 0, s: 1, dir: 1, next: rnd(4, 9) };
   const drops = [];
   for (let i = 0; i < 4; i++) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xebf0f5, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
-    m.renderOrder = 44; m.frustumCulled = false; m.visible = false; scene.add(m);
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        color: 0xebf0f5,
+        transparent: true,
+        opacity: 0,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    m.renderOrder = 44;
+    m.frustumCulled = false;
+    m.visible = false;
+    scene.add(m);
     drops.push({ m, part: par(m, 0, 0, 3), x: 0, y: 0, vx: 0, vy: 0, g: 0, life: 0 });
   }
 
   function startFish(x, y) {
-    const s = 0.55 + 0.45 * (y - 440) / 440, px = y > 660 ? 2 : 1;
+    const s = 0.55 + (0.45 * (y - 440)) / 440,
+      px = y > 660 ? 2 : 1;
     Object.assign(fish, { on: true, x, y, y0: y, s, dir: Math.random() < 0.5 ? -1 : 1, g: 240 * s });
-    fish.vx = fish.dir * rnd(26, 40) * s; fish.vy = -rnd(88, 108) * s;
-    fishMesh.scale.set(px * (fish.dir > 0 ? -1 : 1), px, 1);   // the sprite's head points left
+    fish.vx = fish.dir * rnd(26, 40) * s;
+    fish.vy = -rnd(88, 108) * s;
+    fishMesh.scale.set(px * (fish.dir > 0 ? -1 : 1), px, 1); // the sprite's head points left
     fishMesh.visible = true;
     rippleAt(x, y, 0.55);
   }
   function splash() {
-    fish.on = false; fishMesh.visible = false;
+    fish.on = false;
+    fishMesh.visible = false;
     fish.next = rnd(6, 13);
     rippleAt(fish.x, fish.y0, 1.0);
     for (const d of drops) {
-      Object.assign(d, { x: fish.x, y: fish.y0, vx: (Math.random() < 0.5 ? -1 : 1) * rnd(10, 35) * fish.s, vy: -rnd(50, 90) * fish.s, g: fish.g, life: 0.55 });
+      Object.assign(d, {
+        x: fish.x,
+        y: fish.y0,
+        vx: (Math.random() < 0.5 ? -1 : 1) * rnd(10, 35) * fish.s,
+        vy: -rnd(50, 90) * fish.s,
+        g: fish.g,
+        life: 0.55,
+      });
       d.m.visible = true;
     }
   }
   function pickSpot() {
     for (let i = 0; i < 12; i++) {
-      const x = rnd(880, 1600), y = rnd(440, 880);
-      const b = boatPose();                               // keep clear of the boat wherever it is
+      const x = rnd(880, 1600),
+        y = rnd(440, 880);
+      const b = boatPose(); // keep clear of the boat wherever it is
       if (waterAt(x, y) > 0.9 && !(x > b.x - 135 && x < b.x + 135 && y > b.y - 160 && y < b.y + 100)) return { x, y };
     }
     return null;
   }
   function tickFish(dt, day) {
     if (fish.on) {
-      fish.vy += fish.g * dt; fish.x += fish.vx * dt; fish.y += fish.vy * dt;
-      if (fish.vy > 0 && fish.y >= fish.y0) { fish.y = fish.y0; splash(); }
-      else {
-        fishPart.x = Math.round(fish.x); fishPart.y = -Math.round(fish.y);
+      fish.vy += fish.g * dt;
+      fish.x += fish.vx * dt;
+      fish.y += fish.vy * dt;
+      if (fish.vy > 0 && fish.y >= fish.y0) {
+        fish.y = fish.y0;
+        splash();
+      } else {
+        fishPart.x = Math.round(fish.x);
+        fishPart.y = -Math.round(fish.y);
         const phi = Math.atan2(-fish.vy, Math.abs(fish.vx));
         fishMesh.rotation.z = fish.dir > 0 ? phi : -phi;
       }
@@ -264,31 +381,52 @@ export function createLife(ctx) {
       fish.next -= dt;
       if (fish.next <= 0 && day.night < 0.5) {
         const p = pickSpot();
-        if (p) startFish(p.x, p.y); else fish.next = 1;
+        if (p) startFish(p.x, p.y);
+        else fish.next = 1;
       }
     }
     for (const d of drops) {
       if (d.life <= 0) continue;
-      d.life -= dt; d.vy += d.g * dt; d.x += d.vx * dt; d.y += d.vy * dt;
-      if (d.life <= 0) { d.m.visible = false; continue; }
-      d.part.x = Math.round(d.x); d.part.y = -Math.round(d.y);
+      d.life -= dt;
+      d.vy += d.g * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      if (d.life <= 0) {
+        d.m.visible = false;
+        continue;
+      }
+      d.part.x = Math.round(d.x);
+      d.part.y = -Math.round(d.y);
       d.m.material.opacity = d.life / 0.55;
     }
   }
 
   /* ---------- E: gust fronts ---------- */
   const gust = { active: false, fx: 0, age: 0, strength: 0, next: rnd(16, 26) };
-  function startGust() { gust.active = true; gust.fx = -300; gust.age = 0; gust.strength = 0; }
+  function startGust() {
+    gust.active = true;
+    gust.fx = -300;
+    gust.age = 0;
+    gust.strength = 0;
+  }
   function frontAt(x) {
     if (!gust.active) return 0;
     const q = (x - gust.fx) / 240;
     return gust.strength * Math.exp(-q * q);
   }
   function tickGust(dt) {
-    if (!gust.active) { gust.next -= dt; if (gust.next <= 0) startGust(); }
-    else {
-      gust.age += dt; gust.fx += 280 * dt; gust.strength = smoothstep(0, 0.6, gust.age);
-      if (gust.fx > 2000) { gust.active = false; gust.strength = 0; gust.next = rnd(16, 26); }
+    if (!gust.active) {
+      gust.next -= dt;
+      if (gust.next <= 0) startGust();
+    } else {
+      gust.age += dt;
+      gust.fx += 280 * dt;
+      gust.strength = smoothstep(0, 0.6, gust.age);
+      if (gust.fx > 2000) {
+        gust.active = false;
+        gust.strength = 0;
+        gust.next = rnd(16, 26);
+      }
     }
     U.uGustFront.value.set(gust.active ? gust.fx : -9999, gust.active ? gust.strength : 0);
     U.uFlagGust.value = frontAt(688);
@@ -296,22 +434,32 @@ export function createLife(ctx) {
 
   /* ---------- F: silhouettes in the windows ---------- */
   const shadow = { next: rnd(9, 17), run: null };
-  function startShadow(i) { shadow.run = { i, p: 0, dir: Math.random() < 0.5 ? 1 : -1 }; }
+  function startShadow(i) {
+    shadow.run = { i, p: 0, dir: Math.random() < 0.5 ? 1 : -1 };
+  }
   function tickShadow(dt, day) {
     if (shadow.run) {
       shadow.run.p += dt / 2.8;
-      if (shadow.run.p >= 1) { shadow.run = null; shadow.next = rnd(9, 17); }
+      if (shadow.run.p >= 1) {
+        shadow.run = null;
+        shadow.next = rnd(9, 17);
+      }
     } else if (day.night > 0.6) {
       shadow.next -= dt;
       if (shadow.next <= 0) {
         const lit = [];
-        WINDOWS.forEach((w, i) => { if (day.groups[w[2]] > 0.5) lit.push(i); });
-        if (lit.length) startShadow(lit[Math.floor(Math.random() * lit.length)]); else shadow.next = 2;
+        WINDOWS.forEach((w, i) => {
+          if (day.groups[w[2]] > 0.5) lit.push(i);
+        });
+        if (lit.length) startShadow(lit[Math.floor(Math.random() * lit.length)]);
+        else shadow.next = 2;
       }
     }
     const r = shadow.run;
-    if (r) { const w = WINDOWS[r.i]; U.uShadow.value.set(w[0], w[1], r.dir > 0 ? r.p : 1 - r.p, 1); }
-    else U.uShadow.value.w = 0;
+    if (r) {
+      const w = WINDOWS[r.i];
+      U.uShadow.value.set(w[0], w[1], r.dir > 0 ? r.p : 1 - r.p, 1);
+    } else U.uShadow.value.w = 0;
   }
 
   return {
@@ -321,13 +469,22 @@ export function createLife(ctx) {
       tickGust(dt);
       tickShadow(dt, day);
     },
-    frame(t, day, bp) { frameWalker(t, day.d, bp, day.night, day.pool); frameBats(t, day.d); },
-    walkerInBoat() { return walkerInBoat; },
+    frame(t, day, bp) {
+      frameWalker(t, day.d, bp, day.night, day.pool);
+      frameBats(t, day.d);
+    },
+    walkerInBoat() {
+      return walkerInBoat;
+    },
     frontAt,
     debug: {
-      leap(x, y) { startFish(x, y); },
+      leap(x, y) {
+        startFish(x, y);
+      },
       gust: startGust,
-      shadow(i) { startShadow(clamp(i | 0, 0, WINDOWS.length - 1)); },
+      shadow(i) {
+        startShadow(clamp(i | 0, 0, WINDOWS.length - 1));
+      },
     },
   };
 }
