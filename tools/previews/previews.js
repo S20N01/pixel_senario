@@ -135,6 +135,6 @@ export const PREVIEWS = {
     size: [1200, 630],
     quality: 86,
     view: FULL_VIEW,
-    sets: () => [{ frames: [{ s: T(0.02), dt: 0 }] }],
+    sets: () => [{ frames: [{ s: T(0.5), dt: 0 }] }], // 11:37 PM: the moon's road and the lamps lit
   },
 };

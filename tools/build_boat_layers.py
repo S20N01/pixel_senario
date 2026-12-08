@@ -14,7 +14,7 @@ The painted boat is part of the sea plate. This script makes it a separate objec
 
 Requires numpy, scipy and pillow.
 """
-import shutil
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -301,7 +301,8 @@ def fill_mask(m):
 def main():
     painted = ART_SOURCE / 'layer3-painted.png'
     if not painted.exists():
-        shutil.copy(ART_MASTERS / 'layer3.png', painted)
+        # art/masters/layer3.png is this script's output, the sea with the boat already cut out: never a stand-in.
+        sys.exit(f"{painted} is missing: it is the sea plate as exported with the boat, and every run starts from it")
     L3 = np.asarray(Image.open(painted).convert('RGBA'))
     sea, _, _ = repaint(L3)
     Image.fromarray(sea, 'RGBA').save(ART_MASTERS / 'layer3.png', optimize=True)

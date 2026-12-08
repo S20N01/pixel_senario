@@ -2,6 +2,12 @@
   "name": "lantern-cove",
   "private": true,
   "description": "A living pixel-art painting of a medieval coast. Dev tooling only: the site has no runtime dependencies and no build step.",
+  "license": "MIT",
+  "homepage": "https://s20n01.github.io/pixel_senario/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/S20N01/pixel_senario.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=22"
