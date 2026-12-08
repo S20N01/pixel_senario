@@ -1,12 +1,10 @@
 // Procedural medieval soundscape (WebAudio, no files): sea, wind, crickets, owl, gulls, castle bell,
 // a generative Karplus-Strong lute, and local colour for the focused story.
 // Contract used by main.js: { available, isOn(), enable(), disable(), update(day, focusId, dt), chime(i) }.
+import { clamp, rint, rnd, smoothstep } from '../core/math.js';
+
 const AC = window.AudioContext || window.webkitAudioContext;
 
-const rnd = (a, b) => a + Math.random() * (b - a);
-const rint = (a, b) => Math.floor(rnd(a, b + 1));
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 const HORIZON = 0.12;          // s of audio clock scheduled ahead of each 50 ms tick
 const QUARTER = 0.62, BAR = QUARTER * 3;
@@ -353,7 +351,7 @@ export function createSoundscape() {
     while (st.wave < until) st.wave = wave(Math.max(st.wave, now));
 
     // crickets
-    cricketBus.gain.setTargetAtTime(d.night > 0.35 ? smooth(0.35, 0.8, d.night) : 0, now, 0.3);
+    cricketBus.gain.setTargetAtTime(d.night > 0.35 ? smoothstep(0.35, 0.8, d.night) : 0, now, 0.3);
     if (d.night > 0.35) for (const v of crickets) if (v.next < until) { const t = Math.max(v.next, now); chirp(v, t); v.next = t + rnd(0.7, 1.4); }
 
     // owl and gulls

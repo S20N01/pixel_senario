@@ -1,62 +1,117 @@
-import cv2, numpy as np, json
+"""Lift the seven birds and the castle flag out of the painting, so the scene can animate them. One-time origin script.
+
+1. Finds each bird inside its box (darker than the sky around it) and the flag (darker than 176 on the sky).
+2. Paints the sky back: OpenCV inpaints under the birds, and the flag's place takes the sky just right of it.
+3. Un-mixes each sprite's colour and alpha against that clean sky, so sprite over sky composites back to the painting.
+
+Input:   art/source/scene.png
+Outputs: build/origin/scene_clean.png, bird0.png ... bird6.png, flag.png, sprites.json (each sprite's x, y, w, h)
+
+The outputs were refined by hand before they became art/source/scene_clean.png and the masters in art/masters/, so
+this script writes to build/origin/ and never over art/.
+Requires numpy, scipy, opencv-python-headless and pillow.
+"""
+import json
+
+import cv2
+import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
-src=cv2.imread('scene.png')
-rgb=cv2.cvtColor(src,cv2.COLOR_BGR2RGB).astype(float)
-lum=.3*rgb[...,0]+.59*rgb[...,1]+.11*rgb[...,2]
-H,W=lum.shape
-mask=np.zeros((H,W),bool)
-boxes=[(1032,113,44,25),(1099,132,34,22),(1063,160,39,23),(953,169,39,23),(972,191,34,18),(925,203,50,29),(1028,217,34,22)]
-birdM=[]
-for (x,y,w,h) in boxes:
-    ys0,ys1,xs0,xs1=max(y-12,0),y+h+12,max(x-12,0),x+w+12
-    med=ndi.median_filter(lum[ys0:ys1,xs0:xs1],size=25)[y-ys0:y-ys0+h,x-xs0:x-xs0+w]
-    m=(med-lum[y:y+h,x:x+w])>6
-    m=ndi.binary_dilation(m,iterations=3)
-    full=np.zeros((H,W),bool); full[y:y+h,x:x+w]=m
-    birdM.append(full); mask|=full
-fx,fy,fw,fh=690,128,58,34
-fm=np.zeros((H,W),bool)
-m=lum[fy:fy+fh,fx:fx+fw]<176
 
-m=ndi.binary_closing(m,iterations=2); m=ndi.binary_fill_holes(m)
-lab,n=ndi.label(m)
-if n>1:
-    sz=ndi.sum(m,lab,range(1,n+1)); m=lab==(1+int(np.argmax(sz)))
-m=ndi.binary_dilation(m,iterations=1)
+from paths import ART_SOURCE, ORIGIN
 
-fm[fy:fy+fh,fx:fx+fw]=m
-fd=ndi.binary_dilation(fm,iterations=3); fd[:,:690]=False
-inp=cv2.inpaint(src,(ndi.binary_dilation(mask,iterations=2)*255).astype('uint8'),6,cv2.INPAINT_TELEA)
-plt=cv2.cvtColor(inp,cv2.COLOR_BGR2RGB).astype(float)
-fillc=plt.copy()
-for yy in range(fy-6,fy+fh+6):
-    fillc[yy,690:fx+fw+8]=rgb[yy,fx+fw+10:fx+fw+22].mean(0)
-al=cv2.GaussianBlur(fd.astype('float32'),(0,0),1.2)[...,None]
-al[:,:690]=0
-plt=plt*(1-al)+fillc*al
-inp=cv2.cvtColor(np.clip(plt,0,255).astype('uint8'),cv2.COLOR_RGB2BGR)
-cv2.imwrite('scene_clean.png',inp)
-plate=cv2.cvtColor(inp,cv2.COLOR_BGR2RGB).astype(float)
-plum=.3*plate[...,0]+.59*plate[...,1]+.11*plate[...,2]
-meta=[]
-for i,((x,y,w,h),bm) in enumerate(zip(boxes,birdM)):
-    pad=3
-    X0,Y0,X1,Y1=x-pad,y-pad,x+w+pad,y+h+pad
-    o=rgb[Y0:Y1,X0:X1]; p=plate[Y0:Y1,X0:X1]
-    ol=lum[Y0:Y1,X0:X1]; pl=plum[Y0:Y1,X0:X1]
-    a=np.clip((pl-ol)/np.maximum(pl-50,1),0,1)*ndi.binary_dilation(bm[Y0:Y1,X0:X1],iterations=1)
-    col=np.clip((o-(1-a[...,None])*p)/np.maximum(a[...,None],0.05),0,255)
-    col[a<0.05]=(70,54,44)
-    Image.fromarray(np.dstack([col,a*255]).astype('uint8'),'RGBA').save(f'bird{i}.png')
-    meta.append([X0,Y0,X1-X0,Y1-Y0])
-Y0f,Y1f=fy-2,fy+fh+2
-a=np.clip(cv2.GaussianBlur(fm[Y0f:Y1f,fx:fx+fw].astype('float32'),(0,0),0.7),0,1)
-o=rgb[Y0f:Y1f,fx:fx+fw]; p=plate[Y0f:Y1f,fx:fx+fw]
-col=np.clip((o-(1-a[...,None])*p)/np.maximum(a[...,None],0.05),0,255)
-col[a<0.05]=(90,76,68)
-Image.fromarray(np.dstack([col,a*255]).astype('uint8'),'RGBA').save('flag.png')
-json.dump({'birds':meta,'flag':[fx,Y0f,fw,Y1f-Y0f]},open('sprites.json','w'))
-print(meta)
-Image.fromarray(plate[100:260,900:1150].astype('uint8')).resize((750,480),Image.NEAREST).save('/tmp/plate_birds.png')
-Image.fromarray(plate[110:190,660:780].astype('uint8')).resize((600,400),Image.NEAREST).save('/tmp/plate_flag.png')
+# Where to look for each bird in the painting: x, y, w, h.
+BIRD_BOXES = [
+    (1032, 113, 44, 25), (1099, 132, 34, 22), (1063, 160, 39, 23), (953, 169, 39, 23),
+    (972, 191, 34, 18), (925, 203, 50, 29), (1028, 217, 34, 22),
+]
+FLAG_BOX = (690, 128, 58, 34)  # x, y, w, h; the flag flies right of its pole at x = 690
+BIRD_PAD, FLAG_PAD = 3, 2  # margin kept around each sprite
+BIRD_DUST, FLAG_DUST = (70, 54, 44), (90, 76, 68)  # colour stored under fully transparent sprite pixels
+
+
+def luminance(rgb):
+    return .3 * rgb[..., 0] + .59 * rgb[..., 1] + .11 * rgb[..., 2]
+
+
+def bird_masks(lum):
+    """One full-size mask per bird: pixels more than 6 levels darker than the sky's local median, grown by 3 px."""
+    masks = []
+    for x, y, w, h in BIRD_BOXES:
+        y0, y1, x0, x1 = max(y - 12, 0), y + h + 12, max(x - 12, 0), x + w + 12
+        sky = ndi.median_filter(lum[y0:y1, x0:x1], size=25)[y - y0:y - y0 + h, x - x0:x - x0 + w]
+        mask = np.zeros(lum.shape, bool)
+        mask[y:y + h, x:x + w] = ndi.binary_dilation((sky - lum[y:y + h, x:x + w]) > 6, iterations=3)
+        masks.append(mask)
+    return masks
+
+
+def flag_mask(lum):
+    """The flag: the dark pixels in its box, closed and hole-filled, largest piece only, grown by 1 px."""
+    fx, fy, fw, fh = FLAG_BOX
+    m = ndi.binary_fill_holes(ndi.binary_closing(lum[fy:fy + fh, fx:fx + fw] < 176, iterations=2))
+    labels, n = ndi.label(m)
+    if n > 1:
+        sizes = ndi.sum(m, labels, range(1, n + 1))
+        m = labels == (1 + int(np.argmax(sizes)))
+    mask = np.zeros(lum.shape, bool)
+    mask[fy:fy + fh, fx:fx + fw] = ndi.binary_dilation(m, iterations=1)
+    return mask
+
+
+def clean_sky(src, rgb, birds, flag):
+    """The painting with the birds and the flag painted out (BGR, as OpenCV reads and writes)."""
+    fx, fy, fw, fh = FLAG_BOX
+    reach = ndi.binary_dilation(flag, iterations=3)  # the flag's soft-edged footprint, kept right of the pole
+    reach[:, :fx] = False
+    hole = (ndi.binary_dilation(birds, iterations=2) * 255).astype('uint8')
+    plate = cv2.cvtColor(cv2.inpaint(src, hole, 6, cv2.INPAINT_TELEA), cv2.COLOR_BGR2RGB).astype(float)
+    fill = plate.copy()  # each row of the flag's place takes the mean of the sky 10-22 px right of the flag
+    for y in range(fy - 6, fy + fh + 6):
+        fill[y, fx:fx + fw + 8] = rgb[y, fx + fw + 10:fx + fw + 22].mean(0)
+    alpha = cv2.GaussianBlur(reach.astype('float32'), (0, 0), 1.2)[..., None]
+    alpha[:, :fx] = 0
+    plate = plate * (1 - alpha) + fill * alpha
+    return cv2.cvtColor(np.clip(plate, 0, 255).astype('uint8'), cv2.COLOR_RGB2BGR)
+
+
+def unmix(over, under, alpha, dust):
+    """The sprite whose colour, drawn with `alpha` over `under`, gives back `over`."""
+    colour = np.clip((over - (1 - alpha[..., None]) * under) / np.maximum(alpha[..., None], 0.05), 0, 255)
+    colour[alpha < 0.05] = dust
+    return Image.fromarray(np.dstack([colour, alpha * 255]).astype('uint8'), 'RGBA')
+
+
+def main():
+    ORIGIN.mkdir(parents=True, exist_ok=True)
+    src = cv2.imread(str(ART_SOURCE / 'scene.png'))
+    rgb = cv2.cvtColor(src, cv2.COLOR_BGR2RGB).astype(float)
+    lum = luminance(rgb)
+    birds, flag = bird_masks(lum), flag_mask(lum)
+
+    clean = clean_sky(src, rgb, np.any(birds, axis=0), flag)
+    cv2.imwrite(str(ORIGIN / 'scene_clean.png'), clean)
+    plate = cv2.cvtColor(clean, cv2.COLOR_BGR2RGB).astype(float)
+    plate_lum = luminance(plate)
+
+    boxes = []
+    for i, ((x, y, w, h), mask) in enumerate(zip(BIRD_BOXES, birds)):
+        x0, y0, x1, y1 = x - BIRD_PAD, y - BIRD_PAD, x + w + BIRD_PAD, y + h + BIRD_PAD
+        box = np.s_[y0:y1, x0:x1]
+        sky = plate_lum[box]  # a bird is darker than the sky behind it; how much darker sets its alpha
+        alpha = np.clip((sky - lum[box]) / np.maximum(sky - 50, 1), 0, 1) * ndi.binary_dilation(mask[box], iterations=1)
+        unmix(rgb[box], plate[box], alpha, BIRD_DUST).save(ORIGIN / f'bird{i}.png')
+        boxes.append([x0, y0, x1 - x0, y1 - y0])
+
+    fx, fy, fw, fh = FLAG_BOX
+    box = np.s_[fy - FLAG_PAD:fy + fh + FLAG_PAD, fx:fx + fw]
+    alpha = np.clip(cv2.GaussianBlur(flag[box].astype('float32'), (0, 0), 0.7), 0, 1)
+    unmix(rgb[box], plate[box], alpha, FLAG_DUST).save(ORIGIN / 'flag.png')
+
+    sprites = {'birds': boxes, 'flag': [fx, fy - FLAG_PAD, fw, fh + 2 * FLAG_PAD]}
+    (ORIGIN / 'sprites.json').write_text(json.dumps(sprites))
+    print('wrote', ORIGIN, sprites)
+
+
+if __name__ == '__main__':
+    main()

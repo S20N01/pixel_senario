@@ -165,3 +165,7 @@ button,input{font:inherit}
   .icon-btn::after,.time-bubble,.hover-label{transition:none !important}
   .rotate-phone{transform:rotate(-90deg)}
 }
+
+/* ---------- without JavaScript: the poster and a note ---------- */
+.noscript{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);margin:0;padding:10px 16px;max-width:min(90vw,520px);
+  text-align:center;font:500 13px/1.5 var(--font-pixel);color:var(--ink);background:var(--panel);border:1px solid var(--panel-edge);border-radius:8px}

@@ -64,7 +64,7 @@ Serve the folder with any static server, then open http://localhost:8000:
 python3 -m http.server
 ```
 
-It does not work from `file://`. Three.js r128 loads from cdnjs and the fonts from Google Fonts.
+It does not work from `file://`. Three.js r128 is vendored in `vendor/three/`; only the fonts load from Google Fonts.
 
 These URL parameters help with screenshots and debugging:
 
@@ -81,21 +81,32 @@ The original painting, `art/source/scene.png`, is cut into seven depth plates: s
 ## Files
 
 - `index.html`, `css/cove.css`: the page and its interface.
-- `js/main.js`: start-up, time, camera, gestures, keyboard, places and wander.
-- `js/scene.js`, `js/shaders.js`: the Three.js renderer and its GLSL.
-- `js/daycycle.js`: the time-of-day model (colour keys, sun, moon, lamps, clock), and `phaseAt`, which turns a clock time into a point in the cycle.
-- `js/schedule.js`: the boatman's timetable. Four clock times (sails 7:40 PM, docks 8:00 PM, comes out 4:10 AM, aboard 5:30 AM) set when he does everything, including when his upstairs window goes dark and lights again.
-- `js/boatpath.js`: where the boat is at each hour, and its sail.
-- `js/life.js`: the boatman's walk, bats, fish, gusts and window shadows.
-- `js/audio.js`: the procedural soundscape.
-- `js/stories.js`, `js/ui.js`, `js/view.js`: places and poems, interface wiring, view maths.
-- `assets/`: only what the site loads, all written by `tools/optimize_assets.py`:
-  - The seven depth plates and their masks: `layer0-dynamic.webp` (the sky without the painted sun), `layer1-6.webp`, `layer3-clean.webp` (the sea without the painted sun path), `mask*.webp`, `flower-mask.webp`, `layers.json`.
+- `js/main.js`: start-up, time, camera, gestures, keyboard, places and wander. It wires the modules below together.
+- `js/core/`: what every module shares. `math.js` (clamp, lerp, smoothstep, random), `view.js` (art and screen
+  coordinates) and `three.js`, the one module that reaches Three.js.
+- `js/world/`: the scene's time and story, with no rendering.
+  - `daycycle.js`: the time-of-day model (colour keys, sun, moon, lamps, clock), and `phaseAt`, which turns a clock
+    time into a point in the cycle.
+  - `schedule.js`: the boatman's timetable. Four clock times (sails 7:40 PM, docks 8:00 PM, comes out 4:10 AM, aboard
+    5:30 AM) set when he does everything, including when his upstairs window goes dark and lights again.
+  - `boatpath.js`: where the boat is at each hour, and its sail.
+  - `stories.js`: the places, their poems, and which one is under the pointer.
+- `js/render/`: `scene.js` (the Three.js renderer), `shaders.js` (its GLSL) and `life.js` (the boatman's walk, bats,
+  fish, gusts and window shadows).
+- `js/ui/ui.js`: the interface wiring. `js/audio/audio.js`: the procedural soundscape.
+- `vendor/three/`: Three.js r128, pinned (see `vendor/README.md`).
+- `assets/`: only what the site loads, written by `tools/optimize_assets.py` and `tools/record_previews.py`:
+  - The seven depth plates and their masks: `layer0-dynamic.webp` (the sky without the painted sun), `layer1-6.webp`,
+    `layer3-clean.webp` (the sea without the painted sun path), `mask*.webp`, `flower-mask.webp`, `layers.json`.
   - The light map and the open-sky mask: `lights.webp`, `sky-open.webp`.
-  - Sprites: `birds.webp` (seven birds in one atlas), `flag.webp`, `boatman.webp` (his walk, painted by `tools/build_boatman.py`), `sprites.json`.
-  - The boat in layers (wake, reflection, sail, furled sail, hull, lantern, boatman, near side of the hull): `boat-layers.webp`.
+  - Sprites: `birds.webp` (seven birds in one atlas), `flag.webp`, `boatman.webp` (his walk, painted by
+    `tools/build_boatman.py`), `sprites.json`.
+  - The boat in layers (wake, reflection, sail, furled sail, hull, lantern, boatman, near side of the hull):
+    `boat-layers.webp`.
   - `poster.webp`: the painting, shown while the scene loads and when WebGL is not available.
-- `art/source/`: the original painting `scene.png` and the hand-made inputs the tools start from, such as `boat.png` and `layer0.png`.
-- `art/masters/`: the lossless PNG and JSON masters the tools write. `tools/optimize_assets.py` turns them into the small files in `assets/`.
+  - `share.jpg`: the picture shown when the link is shared.
+- `art/source/`: the original painting `scene.png` and the hand-made inputs the tools start from.
+- `art/masters/`: the lossless PNG and JSON masters the tools write.
 - `docs/media/`: the previews, `lantern-cove.gif` (the whole cycle) and `the-way-home.gif` (the boat at the pier).
-- `tools/`: the Python scripts that cut the plates and built the masks and maps, and `optimize_assets.py`, which writes `assets/` from `art/`. `build_boat_layers.py` lifts the painted boat out of the sea so it can sail. They need numpy, scipy, Pillow and, for the segmentation scripts, OpenCV.
+- `docs/design/`, `docs/plans/`: design notes and the plans the work followed.
+- `tools/`: the asset pipeline and the preview recorder. See `tools/README.md`.

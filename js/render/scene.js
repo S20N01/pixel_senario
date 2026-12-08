@@ -1,10 +1,12 @@
 // Three.js renderer for Lantern Cove: layered scene -> 1672x941 target -> bloom -> pixel-crisp composite.
-import { ART_W, ART_H, clampView, coverScale } from './view.js';
-import { sampleDay, phaseAt } from './daycycle.js';
-import * as S from './shaders.js';
+import { clamp, rnd } from '../core/math.js';
+import { THREE } from '../core/three.js';
+import { ART_W, ART_H, clampView, coverScale } from '../core/view.js';
+import { boatAt, PUSH_OFF } from '../world/boatpath.js';
+import { sampleDay, phaseAt } from '../world/daycycle.js';
+import { DOCKS, upstairsLit } from '../world/schedule.js';
 import { createLife } from './life.js';
-import { boatAt, PUSH_OFF } from './boatpath.js';
-import { DOCKS, upstairsLit } from './schedule.js';
+import * as S from './shaders.js';
 
 const K = [0.85, 1.7, 3.0, 4.6, 6.8, 9.7, 14.0];            // parallax travel by depth
 function kOf(i) {
@@ -12,8 +14,6 @@ function kOf(i) {
   const a = Math.floor(i), f = i - a;
   return K[a] * (1 - f) + K[a + 1] * f;
 }
-const rnd = (a, b) => a + Math.random() * (b - a);
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const LAYER_KIND = [3, 0, 1, 2, 1, 0, 1];
 const LAYER_ORDER = [10, 20, 30, 40, 50, 60, 70];
 const LAYER_DEPTH = [0, 1.0, 0.75, 0.6, 0.3, 0.12, 0];      // how far each plate sits in the haze
@@ -37,7 +37,6 @@ function readPixels(img) {
 }
 
 export async function createCove(canvas, { onProgress } = {}) {
-  const THREE = window.THREE;
   if (!THREE) return null;
   let renderer;
   try {
@@ -257,7 +256,7 @@ export async function createCove(canvas, { onProgress } = {}) {
   });
 
   /* ---------- the living cove: boatman, bats, fish, gusts, window silhouettes ---------- */
-  const life = createLife({ THREE, U, S, scene, par, plane, glowMesh, shader, rippleAt, waterAt, kOf, boatPose: boatNow, boatmanTex });
+  const life = createLife({ U, S, scene, par, plane, glowMesh, shader, rippleAt, waterAt, kOf, boatPose: boatNow, boatmanTex });
 
   /* ---------- points: fireflies, smoke, leaves ---------- */
   function points(n, frag, blending, order, k) {

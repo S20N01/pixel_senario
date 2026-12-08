@@ -1,10 +1,7 @@
 // Pure time-of-day model: d in [0,1) -> grading, sun, moon, lamp groups, birds and clock.
-export const CYCLE_SECONDS = 210;
+import { clamp, lerp, mix3, smoothstep } from '../core/math.js';
 
-export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-export function ss(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
-export const lerp = (a, b, t) => a + (b - a) * t;
-export const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+export const CYCLE_SECONDS = 210;
 
 // Flat key layout: mul(3) add(3) sat skyTop skyHz(3) fogTint(3) fogA pool lampTint stars flies refl bloomThr bloomAmt vignette night haze(3) hazeA
 const DAY = [1, 1, 1, 0, 0, 0, 1.00, 1.00, 0, 0, 0, .95, .92, .88, 1.00, 0.00, 0, 0, .15, 1, .86, .30, .22, 0, .98, .88, .74, .05];
@@ -55,11 +52,11 @@ export function sampleDay(dIn) {
   let i = 0;
   while (i < KEYS.length - 2 && d >= KEYS[i + 1][0]) i++;
   const k0 = KEYS[i], k1 = KEYS[i + 1];
-  const t = ss(k0[0], k1[0], d);
+  const t = smoothstep(k0[0], k1[0], d);
   const v = k0[1].map((x, j) => lerp(x, k1[1][j], t));
 
-  const sunY = d < 0.12 ? 285 : d < 0.27 ? lerp(285, 405, ss(0.12, 0.27, d)) : d < 0.78 ? 405 : d < 0.90 ? lerp(405, 285, ss(0.78, 0.90, d)) : 285;
-  const sunVis = d < 0.5 ? 1 - ss(0.25, 0.29, d) : ss(0.77, 0.80, d);
+  const sunY = d < 0.12 ? 285 : d < 0.27 ? lerp(285, 405, smoothstep(0.12, 0.27, d)) : d < 0.78 ? 405 : d < 0.90 ? lerp(405, 285, smoothstep(0.78, 0.90, d)) : 285;
+  const sunVis = d < 0.5 ? 1 - smoothstep(0.25, 0.29, d) : smoothstep(0.77, 0.80, d);
   const low = clamp((sunY - 285) / 100, 0, 1);
 
   let moonX = 860, moonY = 335, moonVis = 0, moonPath = 0;
@@ -67,11 +64,11 @@ export function sampleDay(dIn) {
     const s = (d - 0.34) / 0.40;
     moonX = 860 + 640 * s;
     moonY = 335 - 240 * Math.sin(Math.PI * s);
-    moonVis = ss(0.33, 0.36, d) * (1 - ss(0.72, 0.75, d));
+    moonVis = smoothstep(0.33, 0.36, d) * (1 - smoothstep(0.72, 0.75, d));
     moonPath = moonVis * clamp((335 - moonY) / 60, 0, 1);
   }
 
-  const pulse = (a, b) => ss(a, a + 0.012, d) * (1 - ss(b, b + 0.012, d));
+  const pulse = (a, b) => smoothstep(a, a + 0.012, d) * (1 - smoothstep(b, b + 0.012, d));
 
   return {
     d,
@@ -79,7 +76,7 @@ export function sampleDay(dIn) {
     fogTint: v.slice(11, 14), fogA: v[14], pool: v[15],
     lampTint: mix3([1, 1, 1], [1.15, 0.97, 0.74], v[16]), lampColor: LAMP_COLOR.slice(),
     stars: v[17], flies: v[18], refl: v[19], bloomThr: v[20], bloomAmt: v[21], vignette: v[22], night: v[23],
-    haze: v.slice(24, 27), hazeA: v[27], milky: ss(0.40, 0.47, d) * (1 - ss(0.64, 0.71, d)),
+    haze: v.slice(24, 27), hazeA: v[27], milky: smoothstep(0.40, 0.47, d) * (1 - smoothstep(0.64, 0.71, d)),
     sun: {
       x: 1133, y: sunY, vis: sunVis,
       core: mix3([.992, .980, .890], [1, .80, .55], low),
@@ -89,14 +86,14 @@ export function sampleDay(dIn) {
     moon: { x: moonX, y: moonY, vis: moonVis, path: moonPath },
     rays: {
       x: 1133, y: sunY,
-      amt: sunVis * (1.0 + 0.2 * low) * (1 - ss(372, 400, sunY)),
+      amt: sunVis * (1.0 + 0.2 * low) * (1 - smoothstep(372, 400, sunY)),
       thr: 0.70 - 0.14 * low,
-      col: mix3(mix3([1.0, 0.86, 0.62], [1.0, 0.60, 0.34], low), [1.0, 0.70, 0.62], ss(0.74, 0.82, d) * (1 - ss(0.90, 0.97, d))),
+      col: mix3(mix3([1.0, 0.86, 0.62], [1.0, 0.60, 0.34], low), [1.0, 0.70, 0.62], smoothstep(0.74, 0.82, d) * (1 - smoothstep(0.90, 0.97, d))),
     },
     // 0 upstairs windows, 1 downstairs windows, 2 door lanterns and lamp post, 3 lighthouse lamp, 4 castle windows; all out by day.
     // The upstairs windows also go dark while the boatman sleeps: scene.js applies upstairsLit() from schedule.js.
     groups: [1 - pulse(0.858, 0.974), 1 - pulse(0.862, 0.962), 1 - pulse(0.866, 0.968), 1 - pulse(0.872, 0.955), 1 - pulse(0.56, 0.980)],
-    birds: Math.max(1 - ss(0.24, 0.32, d), ss(0.80, 0.88, d)),
+    birds: Math.max(1 - smoothstep(0.24, 0.32, d), smoothstep(0.80, 0.88, d)),
     clock: clockText(d),
     period: d < 0.14 ? 'Golden hour' : d < 0.28 ? 'Sunset' : d < 0.38 ? 'Dusk' : d < 0.70 ? 'Night' : d < 0.78 ? 'Before dawn' : d < 0.90 ? 'Dawn' : 'Day',
   };

@@ -1,0 +1,7 @@
+# Python packages for the asset tools (the site itself needs none). In a virtual environment:
+#   python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt
+# record_previews.py also needs ffmpeg 5.1 or later on PATH.
+numpy>=1.26
+pillow>=10.1
+scipy>=1.11
+opencv-python-headless>=4.8

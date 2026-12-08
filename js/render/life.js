@@ -2,13 +2,11 @@
 // Positions are art px (x right, y down); scene space is y up, so meshes use par(mesh, x, -y, k).
 // Anything that is a pure function of the day phase (boatman, bats) is placed in frame(); stateful motion lives in tick().
 
+import { clamp, lerp, rnd, smoothstep } from '../core/math.js';
+import { THREE } from '../core/three.js';
+import { OUT, EVE, MORN, WALK_PATH, polyLen, sec } from '../world/schedule.js';
 import { GRADE } from './shaders.js';
-import { OUT, EVE, MORN, WALK_PATH, polyLen, sec } from './schedule.js';
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const lerp = (a, b, t) => a + (b - a) * t;
-const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const rnd = (a, b) => a + Math.random() * (b - a);
 
 // The lantern's iron frame takes the time of day's light; its glass glows when lit and goes dark (graded) when not.
 const LANTERN_FRAG = `
@@ -74,8 +72,8 @@ const E = EVE, M = MORN;
 const NIGHT = [                                            // stands as the boat's own figure, fetches and lights his lantern, walks home
   seg(E[0], E[1], at(SEAT), -1, { drop: () => DROP, lit: () => 0 }),
   seg(E[1], E[2], (bp) => [inBoat(bp, SEAT), inBoat(bp, LAMP_SPOT)], -1, { walk: true, drop: () => DROP, lit: () => 0 }),
-  seg(E[2], E[3], at(LAMP_SPOT), -1, { drop: (f) => DROP * (1 - ss(0, 1, f)), lit: () => 0 }),
-  seg(E[3], E[4], at(LAMP_SPOT), -1, { lit: (f) => ss(0, 1, f) }),
+  seg(E[2], E[3], at(LAMP_SPOT), -1, { drop: (f) => DROP * (1 - smoothstep(0, 1, f)), lit: () => 0 }),
+  seg(E[3], E[4], at(LAMP_SPOT), -1, { lit: (f) => smoothstep(0, 1, f) }),
   seg(E[4], E[5], at(LAMP_SPOT), -1),
   seg(E[5], E[6], (bp) => [inBoat(bp, LAMP_SPOT), inBoat(bp, BOW_IN)], -1, { walk: true }),
   seg(E[6], E[7], hop, -1, { walk: true, lift: true }),
@@ -85,7 +83,7 @@ const DAWN = [                                             // walks down, steps 
   seg(M[0], M[1], () => WALK_PATH, 1, { walk: true }),
   seg(M[1], M[2], (bp) => hop(bp).reverse(), 1, { walk: true, lift: true }),
   seg(M[2], M[3], (bp) => [inBoat(bp, BOW_IN), inBoat(bp, LAMP_SPOT)], 1, { walk: true }),
-  seg(M[3], M[4], at(LAMP_SPOT), 1, { drop: (f) => DROP * ss(0, 1, f), lit: (f) => 1 - ss(0, 1, f) }),
+  seg(M[3], M[4], at(LAMP_SPOT), 1, { drop: (f) => DROP * smoothstep(0, 1, f), lit: (f) => 1 - smoothstep(0, 1, f) }),
   seg(M[4], M[5], (bp) => [inBoat(bp, LAMP_SPOT), inBoat(bp, SEAT)], 1, { walk: true, drop: () => DROP, lit: () => 0 }),
   seg(M[5], M[6], at(SEAT), 1, { drop: () => DROP, lit: () => 0 }),
 ];
@@ -93,7 +91,7 @@ const FADE = sec(0.735);                                   // he fades in at the
 
 export function walkerAt(d, bp) {
   const night = d < OUT;
-  const alpha = night ? ss(E[0], E[1], d) * (1 - ss(HOME - FADE, HOME, d)) : ss(OUT, OUT + FADE, d) * (1 - ss(M[5], M[6], d));
+  const alpha = night ? smoothstep(E[0], E[1], d) * (1 - smoothstep(HOME - FADE, HOME, d)) : smoothstep(OUT, OUT + FADE, d) * (1 - smoothstep(M[5], M[6], d));
   if (alpha <= 0.0005) return null;
   const table = night ? NIGHT : DAWN;
   let sg = table[0]; for (const q of table) if (d >= q.a) sg = q;
@@ -106,13 +104,13 @@ export function walkerAt(d, bp) {
     frame: sg.walk ? Math.floor(arc / STEP) % 6 : 6,        // 6 walk frames, one per STEP art px of path; 6 is standing
     hand: { x: feet.x + face * 9, y: feet.y - 31 },
     inBoat: feet.x >= inBoat(bp, BOW_IN)[0] - 0.5,
-    k: 3 + 2 * (1 - ss(1090, 1117, feet.x)),                // 3 in the boat, 5 on land
+    k: 3 + 2 * (1 - smoothstep(1090, 1117, feet.x)),                // 3 in the boat, 5 on land
     lanternDrop: sg.drop(f), lit: sg.lit(f),
   };
 }
 
 export function createLife(ctx) {
-  const { THREE, U, S, scene, par, plane, glowMesh, shader, rippleAt, waterAt, boatPose, boatmanTex } = ctx;
+  const { U, S, scene, par, plane, glowMesh, shader, rippleAt, waterAt, boatPose, boatmanTex } = ctx;
 
   function canvasTex(rows, palette, frames) {          // frames: list of row arrays, drawn side by side
     const w = rows[0].length * frames.length, h = rows.length;
@@ -164,7 +162,7 @@ export function createLife(ctx) {
     }
   }
 
-  const pulse = (a, b, d) => ss(a, a + 0.0015, d) * (1 - ss(b - 0.0015, b, d));
+  const pulse = (a, b, d) => smoothstep(a, a + 0.0015, d) * (1 - smoothstep(b - 0.0015, b, d));
 
   let walkerInBoat = false;
   function frameWalker(t, d, bp, night, pool) {
@@ -181,7 +179,7 @@ export function createLife(ctx) {
     walker.part.x = Math.round(w.feet.x); walker.part.y = -Math.round(w.feet.y - 34);   // 68 px tall, feet on the bottom row
     walker.mesh.scale.x = w.face;
     walker.mat.uniforms.uFrame.value = w.frame; walker.mat.uniforms.uAlpha.value = w.alpha;
-    walker.mat.uniforms.uRim.value = w.lit * ss(0.15, 0.6, night);   // the lantern only rims his coat in the dark
+    walker.mat.uniforms.uRim.value = w.lit * smoothstep(0.15, 0.6, night);   // the lantern only rims his coat in the dark
     const ringX = w.hand.x + L * sn, ringY = w.hand.y - L + L * cs;
     const lx = Math.round(ringX + 5 * sn), ly = Math.round(ringY + 5 * cs) + w.lanternDrop;
     lantern.part.x = lx; lantern.part.y = -ly;
@@ -203,7 +201,7 @@ export function createLife(ctx) {
     bats.push(b);
   }
   function frameBats(t, d) {
-    const alpha = ss(0.36, 0.42, d) * (1 - ss(0.70, 0.76, d));
+    const alpha = smoothstep(0.36, 0.42, d) * (1 - smoothstep(0.70, 0.76, d));
     for (const b of bats) {
       b.mesh.visible = alpha >= 0.01;
       if (!b.mesh.visible) continue;
@@ -289,7 +287,7 @@ export function createLife(ctx) {
   function tickGust(dt) {
     if (!gust.active) { gust.next -= dt; if (gust.next <= 0) startGust(); }
     else {
-      gust.age += dt; gust.fx += 280 * dt; gust.strength = ss(0, 0.6, gust.age);
+      gust.age += dt; gust.fx += 280 * dt; gust.strength = smoothstep(0, 0.6, gust.age);
       if (gust.fx > 2000) { gust.active = false; gust.strength = 0; gust.next = rnd(16, 26); }
     }
     U.uGustFront.value.set(gust.active ? gust.fx : -9999, gust.active ? gust.strength : 0);

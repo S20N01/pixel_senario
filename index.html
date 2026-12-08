@@ -4,23 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lantern Cove</title>
+<meta name="description" content="A living pixel-art painting of a medieval coast. The sun sets, the lamps come on, and a boatman sails home and walks up to his cottage by lantern light. A full day every three and a half minutes.">
+<link rel="canonical" href="https://s20n01.github.io/pixel_senario/">
+<meta name="theme-color" content="#1e1610">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lantern Cove">
+<meta property="og:title" content="Lantern Cove">
+<meta property="og:description" content="A living pixel-art painting of a medieval coast. The sun sets, the lamps come on, and a boatman sails home and walks up to his cottage by lantern light. A full day every three and a half minutes.">
+<meta property="og:url" content="https://s20n01.github.io/pixel_senario/">
+<meta property="og:image" content="https://s20n01.github.io/pixel_senario/assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lantern Cove at golden hour: a cottage, a lighthouse, an old oak, a sailboat and a distant castle">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="Lantern Cove at golden hour: a cottage, a lighthouse, an old oak, a sailboat and a distant castle">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' rx='3' fill='%231e1610'/%3E%3Cg fill='%23c28c56'%3E%3Crect x='7' y='1' width='2' height='2'/%3E%3Crect x='5' y='3' width='6' height='1'/%3E%3Crect x='4' y='4' width='8' height='1'/%3E%3Crect x='4' y='5' width='1' height='6'/%3E%3Crect x='11' y='5' width='1' height='6'/%3E%3Crect x='4' y='11' width='8' height='1'/%3E%3Crect x='5' y='12' width='6' height='1'/%3E%3C/g%3E%3Crect x='5' y='5' width='6' height='6' fill='%23f7c98a'/%3E%3Crect x='7' y='6' width='2' height='4' fill='%23fff4dc'/%3E%3C/svg%3E">
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500;1,600&family=Pixelify+Sans:wght@500;600&display=swap">
 <link rel="stylesheet" href="css/cove.css">
+<noscript><style>.intro,.ui,.rotate{display:none!important}</style></noscript>
 <link rel="modulepreload" href="js/main.js">
-<link rel="modulepreload" href="js/scene.js">
-<link rel="modulepreload" href="js/view.js">
-<link rel="modulepreload" href="js/daycycle.js">
-<link rel="modulepreload" href="js/schedule.js">
-<link rel="modulepreload" href="js/boatpath.js">
-<link rel="modulepreload" href="js/shaders.js">
-<link rel="modulepreload" href="js/life.js">
-<link rel="modulepreload" href="js/stories.js">
-<link rel="modulepreload" href="js/ui.js">
-<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/core/math.js">
+<link rel="modulepreload" href="js/core/three.js">
+<link rel="modulepreload" href="js/core/view.js">
+<link rel="modulepreload" href="js/world/daycycle.js">
+<link rel="modulepreload" href="js/world/schedule.js">
+<link rel="modulepreload" href="js/world/boatpath.js">
+<link rel="modulepreload" href="js/world/stories.js">
+<link rel="modulepreload" href="js/render/scene.js">
+<link rel="modulepreload" href="js/render/shaders.js">
+<link rel="modulepreload" href="js/render/life.js">
+<link rel="modulepreload" href="js/ui/ui.js">
+<link rel="modulepreload" href="js/audio/audio.js">
 </head>
 <body>
 <div class="cove" id="cove">
@@ -78,6 +94,7 @@
     </nav>
   </footer>
 
+  <noscript><p class="noscript">This painting comes alive with JavaScript and WebGL. Turn on JavaScript to see the day go by.</p></noscript>
   <div class="intro" id="intro">
     <p class="intro-title">Lantern Cove</p>
     <p class="intro-sub">A story in the fading light</p>
@@ -89,7 +106,7 @@
     <button class="rotate-skip" id="rotate-skip" type="button">Continue in portrait</button>
   </div>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="vendor/three/three.min.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

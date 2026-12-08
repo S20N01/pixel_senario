@@ -1,18 +1,17 @@
 // Orchestration: boots the cove, owns time, camera, gestures, story focus and wander; ui.js owns the DOM.
-import { createCove } from './scene.js';
-import { CYCLE_SECONDS, sampleDay } from './daycycle.js';
-import { clampView, coverScale, screenToArt } from './view.js';
-import { STORIES, byId, variantOf, celestial, storyAt, displayName } from './stories.js';
-import { createUI } from './ui.js';
-import { createSoundscape } from './audio.js';
+import { createSoundscape } from './audio/audio.js';
+import { clamp, lerp } from './core/math.js';
+import { clampView, coverScale, screenToArt } from './core/view.js';
+import { createCove } from './render/scene.js';
+import { createUI } from './ui/ui.js';
+import { CYCLE_SECONDS, sampleDay } from './world/daycycle.js';
+import { STORIES, byId, variantOf, celestial, storyAt, displayName } from './world/stories.js';
 
 const params = new URLSearchParams(location.search);
 const num = (k, d) => { const v = parseFloat(params.get(k)); return Number.isFinite(v) ? v : d; };
 const flag = (k) => params.has(k) && params.get(k) !== '0';
 const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const narrowMQ = window.matchMedia('(max-width: 760px), (orientation: portrait)');
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 const GLIDE = reduced ? 0 : 1.6;      // seconds

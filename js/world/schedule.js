@@ -1,6 +1,7 @@
 // The boatman's timetable. Four clock times make the whole schedule; everything else follows from them and from
 // how long each move takes. boatpath.js sails the boat, life.js walks him, scene.js lights the house to match.
-import { CYCLE_SECONDS, phaseAt, ss } from './daycycle.js';
+import { smoothstep } from '../core/math.js';
+import { CYCLE_SECONDS, phaseAt } from './daycycle.js';
 
 export const SAILS = phaseAt(19, 40);      // casts off from his mooring
 export const DOCKS = phaseAt(20, 0);       // ties up at the end of the pier
@@ -28,4 +29,4 @@ export const MORN = steps(OUT, [WALK, HOP, 1.386, 0.63, 1.113, 0.63]);
 
 // The upstairs windows go dark soon after he is in, and light again just before he comes out.
 const BED = EVE[EVE.length - 1] + sec(1.5), RISE = OUT - sec(4.5), FADE = sec(2.5);
-export function upstairsLit(d) { return 1 - ss(BED, BED + FADE, d) * (1 - ss(RISE, RISE + FADE, d)); }
+export function upstairsLit(d) { return 1 - smoothstep(BED, BED + FADE, d) * (1 - smoothstep(RISE, RISE + FADE, d)); }

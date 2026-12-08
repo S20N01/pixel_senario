@@ -1,10 +1,9 @@
 // The boat's whole day as a pure function of the day phase d (scrubbing and pausing stay consistent).
 // Art px (x right, y down). x, y is the pivot (the sprite's px 125,150); flip 1 = facing left as painted, -1 = facing right.
 // Its times come from the boatman's timetable (schedule.js), so the boat and the walking boatman cannot drift apart.
+import { clamp, smoothstep } from '../core/math.js';
 import { SAILS, DOCKS, OUT, EVE, MORN, sec } from './schedule.js';
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const e = (u) => u * u * (3 - 2 * u);
 const bez = (p0, p1, p2, p3, u) => {
   const v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, d = u * u * u;
@@ -31,14 +30,14 @@ export function boatAt(d) {
   if (night) {
     return {
       x: p.x, y: p.y, flip: 1,
-      sail: 1 - ss(SAIL_DOWN[0], SAIL_DOWN[1], d), furl: ss(FURL[0], FURL[1], d), man: 1 - ss(STAND[0], STAND[1], d),
-      wake: ss(WAKE_IN[0], WAKE_IN[1], d) * (1 - ss(WAKE_OUT[0], WAKE_OUT[1], d)), lampOn: 1 - ss(LAMP_OUT[0], LAMP_OUT[1], d),
+      sail: 1 - smoothstep(SAIL_DOWN[0], SAIL_DOWN[1], d), furl: smoothstep(FURL[0], FURL[1], d), man: 1 - smoothstep(STAND[0], STAND[1], d),
+      wake: smoothstep(WAKE_IN[0], WAKE_IN[1], d) * (1 - smoothstep(WAKE_OUT[0], WAKE_OUT[1], d)), lampOn: 1 - smoothstep(LAMP_OUT[0], LAMP_OUT[1], d),
     };
   }
   return {
     x: p.x, y: p.y,
-    flip: d < MOORED ? Math.cos(Math.PI * ss(PUSH_OFF + sec(0.63), PUSH_OFF + sec(2.31), d)) : -Math.cos(Math.PI * ss(MOORED, MOORED + sec(1.68), d)),
-    sail: ss(HOIST[0], HOIST[1], d), furl: 1 - ss(HOIST[0], HOIST[0] + sec(1.05), d), man: ss(SIT[0], SIT[1], d),
-    wake: ss(PUSH_OFF, PUSH_OFF + sec(2.1), d) * (1 - ss(MOORED - sec(2.73), MOORED - sec(0.42), d)), lampOn: ss(PUSH_OFF + sec(0.63), PUSH_OFF + sec(1.68), d),
+    flip: d < MOORED ? Math.cos(Math.PI * smoothstep(PUSH_OFF + sec(0.63), PUSH_OFF + sec(2.31), d)) : -Math.cos(Math.PI * smoothstep(MOORED, MOORED + sec(1.68), d)),
+    sail: smoothstep(HOIST[0], HOIST[1], d), furl: 1 - smoothstep(HOIST[0], HOIST[0] + sec(1.05), d), man: smoothstep(SIT[0], SIT[1], d),
+    wake: smoothstep(PUSH_OFF, PUSH_OFF + sec(2.1), d) * (1 - smoothstep(MOORED - sec(2.73), MOORED - sec(0.42), d)), lampOn: smoothstep(PUSH_OFF + sec(0.63), PUSH_OFF + sec(1.68), d),
   };
 }
