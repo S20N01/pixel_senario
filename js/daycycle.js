@@ -38,6 +38,17 @@ function clockText(d) {
   return h + ':' + (mm < 10 ? '0' : '') + mm + (h24 < 12 ? ' AM' : ' PM');
 }
 
+// The clock read backwards: the day phase at which it shows h:mm (24-hour; times before 6:42 PM are the next morning).
+export function phaseAt(h, m = 0) {
+  let t = h * 60 + m;
+  if (t < CLOCK[0][1]) t += 1440;
+  for (let i = 0; i < CLOCK.length - 1; i++) {
+    const [d0, t0] = CLOCK[i], [d1, t1] = CLOCK[i + 1];
+    if (t < t1) return d0 + ((d1 - d0) * (t - t0)) / (t1 - t0) + 1e-9;   // a hair past, so the clock already reads h:mm
+  }
+  return 0;
+}
+
 export function sampleDay(dIn) {
   const d = ((dIn % 1) + 1) % 1;
 
@@ -82,8 +93,9 @@ export function sampleDay(dIn) {
       thr: 0.70 - 0.14 * low,
       col: mix3(mix3([1.0, 0.86, 0.62], [1.0, 0.60, 0.34], low), [1.0, 0.70, 0.62], ss(0.74, 0.82, d) * (1 - ss(0.90, 0.97, d))),
     },
-    // 0 upstairs windows, 1 downstairs windows, 2 door lanterns and lamp post, 3 lighthouse lamp, 4 castle windows; all out by day
-    groups: [(1 - pulse(0.615, 0.690)) * (1 - pulse(0.858, 0.974)), 1 - pulse(0.862, 0.962), 1 - pulse(0.866, 0.968), 1 - pulse(0.872, 0.955), 1 - pulse(0.56, 0.980)],
+    // 0 upstairs windows, 1 downstairs windows, 2 door lanterns and lamp post, 3 lighthouse lamp, 4 castle windows; all out by day.
+    // The upstairs windows also go dark while the boatman sleeps: scene.js applies upstairsLit() from schedule.js.
+    groups: [1 - pulse(0.858, 0.974), 1 - pulse(0.862, 0.962), 1 - pulse(0.866, 0.968), 1 - pulse(0.872, 0.955), 1 - pulse(0.56, 0.980)],
     birds: Math.max(1 - ss(0.24, 0.32, d), ss(0.80, 0.88, d)),
     clock: clockText(d),
     period: d < 0.14 ? 'Golden hour' : d < 0.28 ? 'Sunset' : d < 0.38 ? 'Dusk' : d < 0.70 ? 'Night' : d < 0.78 ? 'Before dawn' : d < 0.90 ? 'Dawn' : 'Day',

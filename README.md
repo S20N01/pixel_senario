@@ -17,9 +17,9 @@ The scene loops through golden hour, sunset, dusk, night, before dawn, dawn and 
   - Fog near a lamp glows with its light.
   - The castle windows and the boat's lantern shine on the water as broken columns of light.
 - **People.**
-  - At nightfall the boatman sails in from his mooring, furls the sail at the end of the pier, lights his lantern and walks home. Soon after he is in, the upstairs windows go dark.
-  - Before dawn he walks back down, sets his lantern in the boat, hoists the sail and turns back out to his mooring.
-  - His lantern swings on its hook and lights the stones as he passes.
+  - At 7:40 PM the boatman casts off from his mooring, and at 8:00 PM he ties up at the end of the pier. He furls the sail, lights his lantern and walks home. Soon after he is in, the upstairs windows go dark.
+  - The upstairs light comes on again shortly before 4:10 AM, when he comes out. He walks back down and steps aboard at 5:30, sets his lantern in the boat, hoists the sail and turns back out to his mooring.
+  - His lantern swings on its hook and lights the stones as he passes. Its light fades as the sky grows light.
   - Now and then a shadow crosses a lit window.
 - **Nature.**
   - Gusts of wind sweep across the cove from left to right: trees bend, leaves tear loose, the flag snaps, the chimney smoke leans and a dark ripple runs over the sea.
@@ -35,7 +35,7 @@ The scene loops through golden hour, sunset, dusk, night, before dawn, dawn and 
 
 ![At night the boatman sails to the pier and walks home with his lantern; at dawn he returns and sails back out](assets/the-way-home.gif)
 
-Close up on the pier: the boat comes in and the boatman carries his lantern home. Then, at dawn, he comes back down and sails out to his mooring.
+Close up on the pier: the boat comes in and the boatman carries his lantern home. Then, at dawn, he comes back down and sails out to his mooring. The sailing is sped up, but his walk plays at its real pace.
 
 ## Explore
 
@@ -83,7 +83,8 @@ The original painting, `assets/scene.png`, is cut into seven depth plates: sky, 
 - `index.html`, `css/cove.css`: the page and its interface.
 - `js/main.js`: start-up, time, camera, gestures, keyboard, places and wander.
 - `js/scene.js`, `js/shaders.js`: the Three.js renderer and its GLSL.
-- `js/daycycle.js`: the time-of-day model (colour keys, sun, moon, lamps, clock).
+- `js/daycycle.js`: the time-of-day model (colour keys, sun, moon, lamps, clock), and `phaseAt`, which turns a clock time into a point in the cycle.
+- `js/schedule.js`: the boatman's timetable. Four clock times (sails 7:40 PM, docks 8:00 PM, comes out 4:10 AM, aboard 5:30 AM) set when he does everything, including when his upstairs window goes dark and lights again.
 - `js/boatpath.js`: where the boat is at each hour, and its sail.
 - `js/life.js`: the boatman's walk, bats, fish, gusts and window shadows.
 - `js/audio.js`: the procedural soundscape.

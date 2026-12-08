@@ -1,6 +1,7 @@
 // The boat's whole day as a pure function of the day phase d (scrubbing and pausing stay consistent).
 // Art px (x right, y down). x, y is the pivot (the sprite's px 125,150); flip 1 = facing left as painted, -1 = facing right.
-import { NIGHT_STAND, DAWN_SIT } from './life.js';   // the figure's seat times come from the walker's own chain, so they cannot drift apart
+// Its times come from the boatman's timetable (schedule.js), so the boat and the walking boatman cannot drift apart.
+import { SAILS, DOCKS, OUT, EVE, MORN, sec } from './schedule.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -13,22 +14,31 @@ const bez = (p0, p1, p2, p3, u) => {
 const MOOR = [1350, 615];     // painted mooring
 const DOCK = [1192, 826];     // bow just right of the pier's last post
 
+// Evening: it sails in, the sail comes down as it ties up, its own figure stands (the walking boatman takes over), and he puts its lantern out.
+const WAKE_IN = [SAILS, SAILS + sec(1.68)], WAKE_OUT = [DOCKS - sec(2.31), DOCKS + sec(0.42)];
+const SAIL_DOWN = [DOCKS + sec(0.42), DOCKS + sec(2.52)], FURL = [DOCKS + sec(1.68), DOCKS + sec(2.94)];
+const STAND = [EVE[0], EVE[1]], LAMP_OUT = [EVE[4] + sec(0.105), EVE[5]];
+// Morning: he sits, hoists the sail and pushes off, turns for the mooring, sails out and turns back to face the shore.
+const SIT = [MORN[5], MORN[6]], HOIST = [MORN[6] + sec(0.126), MORN[6] + sec(2.226)];
+export const PUSH_OFF = HOIST[1];
+const MOORED = PUSH_OFF + sec(18.06);
+
 export function boatAt(d) {
-  const night = d < 0.67;            // the evening trip in, or the dawn trip out
+  const night = d < OUT;             // the evening trip in, or the dawn trip out
   const p = night
-    ? bez(MOOR, [1300, 760], [1250, 826], DOCK, e(clamp((d - 0.330) / 0.086, 0, 1)))
-    : bez(DOCK, [1250, 800], [1330, 720], MOOR, e(clamp((d - 0.882) / 0.086, 0, 1)));
+    ? bez(MOOR, [1300, 760], [1250, 826], DOCK, e(clamp((d - SAILS) / (DOCKS - SAILS), 0, 1)))
+    : bez(DOCK, [1250, 800], [1330, 720], MOOR, e(clamp((d - PUSH_OFF) / (MOORED - PUSH_OFF), 0, 1)));
   if (night) {
     return {
       x: p.x, y: p.y, flip: 1,
-      sail: 1 - ss(0.418, 0.428, d), furl: ss(0.424, 0.430, d), man: 1 - ss(NIGHT_STAND[0], NIGHT_STAND[1], d),
-      wake: ss(0.330, 0.338, d) * (1 - ss(0.405, 0.418, d)), lampOn: 1 - ss(0.4455, 0.448, d),
+      sail: 1 - ss(SAIL_DOWN[0], SAIL_DOWN[1], d), furl: ss(FURL[0], FURL[1], d), man: 1 - ss(STAND[0], STAND[1], d),
+      wake: ss(WAKE_IN[0], WAKE_IN[1], d) * (1 - ss(WAKE_OUT[0], WAKE_OUT[1], d)), lampOn: 1 - ss(LAMP_OUT[0], LAMP_OUT[1], d),
     };
   }
   return {
     x: p.x, y: p.y,
-    flip: d < 0.93 ? Math.cos(Math.PI * ss(0.885, 0.893, d)) : -Math.cos(Math.PI * ss(0.968, 0.976, d)),
-    sail: ss(0.872, 0.882, d), furl: 1 - ss(0.872, 0.877, d), man: ss(DAWN_SIT[0], DAWN_SIT[1], d),
-    wake: ss(0.882, 0.892, d) * (1 - ss(0.955, 0.966, d)), lampOn: ss(0.885, 0.890, d),
+    flip: d < MOORED ? Math.cos(Math.PI * ss(PUSH_OFF + sec(0.63), PUSH_OFF + sec(2.31), d)) : -Math.cos(Math.PI * ss(MOORED, MOORED + sec(1.68), d)),
+    sail: ss(HOIST[0], HOIST[1], d), furl: 1 - ss(HOIST[0], HOIST[0] + sec(1.05), d), man: ss(SIT[0], SIT[1], d),
+    wake: ss(PUSH_OFF, PUSH_OFF + sec(2.1), d) * (1 - ss(MOORED - sec(2.73), MOORED - sec(0.42), d)), lampOn: ss(PUSH_OFF + sec(0.63), PUSH_OFF + sec(1.68), d),
   };
 }

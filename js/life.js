@@ -3,6 +3,7 @@
 // Anything that is a pure function of the day phase (boatman, bats) is placed in frame(); stateful motion lives in tick().
 
 import { GRADE } from './shaders.js';
+import { OUT, EVE, MORN, WALK_PATH, polyLen, sec } from './schedule.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -47,11 +48,9 @@ const BAT_UP = ['#.....#', '##...##', '.#####.', '...#...'];
 const BAT_DOWN = ['..###..', '.#####.', '##...##', '#.....#'];
 const FISH = ['.###.#', '######', '.###.#'];
 
-const WALK_PATH = [[322, 648], [330, 672], [360, 700], [405, 728], [455, 756], [510, 786], [565, 812], [625, 832], [700, 840], [790, 836], [860, 830], [1000, 828], [1074, 826]];
 const WINDOWS = [[222, 458, 0], [408, 458, 0], [205, 541, 1], [280, 541, 1], [348, 552, 1]];
 
-/* ---------- the boatman's day: a pure function of the day phase d ---------- */
-function polyLen(pts) { let n = 0; for (let i = 1; i < pts.length; i++) n += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return n; }
+/* ---------- the boatman's day: a pure function of the day phase d, timed by schedule.js ---------- */
 function polyAt(pts, arc) {                                // point at a distance along a polyline
   let a = clamp(arc, 0, polyLen(pts)), i = 1;
   if (pts.length < 2) return { x: pts[0][0], y: pts[0][1] };
@@ -59,12 +58,9 @@ function polyAt(pts, arc) {                                // point at a distanc
   const sl = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]), f = a / (sl || 1);
   return { x: lerp(pts[i - 1][0], pts[i][0], f), y: lerp(pts[i - 1][1], pts[i][1], f) };
 }
-const PATH_LEN = polyLen(WALK_PATH);
-const WALK_D = PATH_LEN / (26 * 210);                      // 26 art px/s on a 210 s cycle
-const T_OUT = 0.459, T_HOME = T_OUT + WALK_D;              // night: leaves the pier, reaches the door
-const T_UP = 0.700, T_PIER = T_UP + WALK_D;                // dawn: leaves the door, reaches the pier
+const HOME = EVE[EVE.length - 1];                          // through the cottage door
 const DROP = 28;                                           // art px the lantern sinks into the hull
-export const NIGHT_STAND = [0.431, 0.434];                 // he appears at the seat as the boat's own figure stands (boatpath.js)
+const STEP = 22 / 3;                                       // art px per walk frame: a planted foot stays put (tools/build_boatman.py)
 
 // Boat-local points are sprite px; the boat state bp is the pivot in art px (sway and bob included).
 const SEAT = [127, 158], LAMP_SPOT = [98, 158], BOW_IN = [62, 158];
@@ -74,30 +70,30 @@ const at = (s) => (bp) => [inBoat(bp, s)];
 const hop = (bp) => [inBoat(bp, BOW_IN)].concat(HOP);
 const PATH_BACK = WALK_PATH.slice().reverse();
 const seg = (a, b, pts, face, o) => Object.assign({ a, b, pts, face, walk: false, drop: () => 0, lit: () => 1, lift: false }, o);
-const NIGHT = [                                            // sails in, steps out, walks home
-  seg(NIGHT_STAND[0], NIGHT_STAND[1], at(SEAT), -1, { drop: () => DROP, lit: () => 0 }),
-  seg(0.434, 0.4395, (bp) => [inBoat(bp, SEAT), inBoat(bp, LAMP_SPOT)], -1, { walk: true, drop: () => DROP, lit: () => 0 }),
-  seg(0.4395, 0.4425, at(LAMP_SPOT), -1, { drop: (f) => DROP * (1 - ss(0, 1, f)), lit: () => 0 }),
-  seg(0.4425, 0.445, at(LAMP_SPOT), -1, { lit: (f) => ss(0, 1, f) }),
-  seg(0.445, 0.448, at(LAMP_SPOT), -1),
-  seg(0.448, 0.4546, (bp) => [inBoat(bp, LAMP_SPOT), inBoat(bp, BOW_IN)], -1, { walk: true }),
-  seg(0.4546, T_OUT, hop, -1, { walk: true, lift: true }),
-  seg(T_OUT, T_HOME, () => PATH_BACK, -1, { walk: true }),
+const E = EVE, M = MORN;
+const NIGHT = [                                            // stands as the boat's own figure, fetches and lights his lantern, walks home
+  seg(E[0], E[1], at(SEAT), -1, { drop: () => DROP, lit: () => 0 }),
+  seg(E[1], E[2], (bp) => [inBoat(bp, SEAT), inBoat(bp, LAMP_SPOT)], -1, { walk: true, drop: () => DROP, lit: () => 0 }),
+  seg(E[2], E[3], at(LAMP_SPOT), -1, { drop: (f) => DROP * (1 - ss(0, 1, f)), lit: () => 0 }),
+  seg(E[3], E[4], at(LAMP_SPOT), -1, { lit: (f) => ss(0, 1, f) }),
+  seg(E[4], E[5], at(LAMP_SPOT), -1),
+  seg(E[5], E[6], (bp) => [inBoat(bp, LAMP_SPOT), inBoat(bp, BOW_IN)], -1, { walk: true }),
+  seg(E[6], E[7], hop, -1, { walk: true, lift: true }),
+  seg(E[7], E[8], () => PATH_BACK, -1, { walk: true }),
 ];
-const D1 = T_PIER + 0.0045, D2 = D1 + 0.0066, D3 = D2 + 0.003, D4 = D3 + 0.0053, D5 = D4 + 0.003;
-export const DAWN_SIT = [D4, D5];                          // he sits down as the boat's own figure takes over (boatpath.js)
-const DAWN = [                                             // leaves the house, steps in, sits down
-  seg(T_UP, T_PIER, () => WALK_PATH, 1, { walk: true }),
-  seg(T_PIER, D1, (bp) => hop(bp).reverse(), 1, { walk: true, lift: true }),
-  seg(D1, D2, (bp) => [inBoat(bp, BOW_IN), inBoat(bp, LAMP_SPOT)], 1, { walk: true }),
-  seg(D2, D3, at(LAMP_SPOT), 1, { drop: (f) => DROP * ss(0, 1, f), lit: (f) => 1 - ss(0, 1, f) }),
-  seg(D3, D4, (bp) => [inBoat(bp, LAMP_SPOT), inBoat(bp, SEAT)], 1, { walk: true, drop: () => DROP, lit: () => 0 }),
-  seg(D4, D5, at(SEAT), 1, { drop: () => DROP, lit: () => 0 }),
+const DAWN = [                                             // walks down, steps in, sets his lantern down, sits as the boat's own figure
+  seg(M[0], M[1], () => WALK_PATH, 1, { walk: true }),
+  seg(M[1], M[2], (bp) => hop(bp).reverse(), 1, { walk: true, lift: true }),
+  seg(M[2], M[3], (bp) => [inBoat(bp, BOW_IN), inBoat(bp, LAMP_SPOT)], 1, { walk: true }),
+  seg(M[3], M[4], at(LAMP_SPOT), 1, { drop: (f) => DROP * ss(0, 1, f), lit: (f) => 1 - ss(0, 1, f) }),
+  seg(M[4], M[5], (bp) => [inBoat(bp, LAMP_SPOT), inBoat(bp, SEAT)], 1, { walk: true, drop: () => DROP, lit: () => 0 }),
+  seg(M[5], M[6], at(SEAT), 1, { drop: () => DROP, lit: () => 0 }),
 ];
+const FADE = sec(0.735);                                   // he fades in at the door and out on the doorstep
 
 export function walkerAt(d, bp) {
-  const night = d < 0.67;
-  const alpha = night ? ss(NIGHT_STAND[0], NIGHT_STAND[1], d) * (1 - ss(T_HOME - 0.0035, T_HOME, d)) : ss(T_UP, T_UP + 0.0035, d) * (1 - ss(DAWN_SIT[0], DAWN_SIT[1], d));
+  const night = d < OUT;
+  const alpha = night ? ss(E[0], E[1], d) * (1 - ss(HOME - FADE, HOME, d)) : ss(OUT, OUT + FADE, d) * (1 - ss(M[5], M[6], d));
   if (alpha <= 0.0005) return null;
   const table = night ? NIGHT : DAWN;
   let sg = table[0]; for (const q of table) if (d >= q.a) sg = q;
@@ -107,7 +103,7 @@ export function walkerAt(d, bp) {
   const face = sg.face;
   return {
     alpha, face, walking: sg.walk, feet,
-    frame: sg.walk ? Math.floor(arc / 5) % 6 : 6,           // 6 walk frames, one per 5 art px of path; 6 is standing
+    frame: sg.walk ? Math.floor(arc / STEP) % 6 : 6,        // 6 walk frames, one per STEP art px of path; 6 is standing
     hand: { x: feet.x + face * 9, y: feet.y - 31 },
     inBoat: feet.x >= inBoat(bp, BOW_IN)[0] - 0.5,
     k: 3 + 2 * (1 - ss(1090, 1117, feet.x)),                // 3 in the boat, 5 on land
@@ -171,12 +167,12 @@ export function createLife(ctx) {
   const pulse = (a, b, d) => ss(a, a + 0.0015, d) * (1 - ss(b - 0.0015, b, d));
 
   let walkerInBoat = false;
-  function frameWalker(t, d, bp, night) {
+  function frameWalker(t, d, bp, night, pool) {
     const w = walkerAt(d, bp);
     walker.mesh.visible = lantern.mesh.visible = lamp.mesh.visible = !!w;
     walkerInBoat = !!w && w.inBoat;
     U.uWalker.value.w = 0;
-    const doorI = 0.7 * (pulse(T_HOME - 0.0045, T_HOME + 0.0015, d) + pulse(T_UP - 0.0015, T_UP + 0.0045, d));
+    const doorI = 0.7 * (pulse(HOME - 0.0045, HOME + 0.0015, d) + pulse(OUT - 0.0015, OUT + 0.0045, d));
     spill.u.intensity.value = doorI;
     spill.mesh.visible = doorI > 0.001;
     if (!w) return;
@@ -193,8 +189,9 @@ export function createLife(ctx) {
     lantern.mat.uniforms.uAlpha.value = w.alpha; lantern.mat.uniforms.uLit.value = w.lit;
     const f = 1 + 0.12 * Math.sin(t * 9.1) * Math.sin(t * 3.3);
     lamp.part.x = lx; lamp.part.y = -ly;
-    lamp.u.intensity.value = 0.55 * w.alpha * f * w.lit;
-    U.uWalker.value.set(lx, w.feet.y - 4, 70, 0.85 * w.alpha * f * w.lit);
+    const dark = Math.min(1, pool / 0.9);                    // like the cottage lamps, his light fades into twilight
+    lamp.u.intensity.value = 0.55 * w.alpha * f * w.lit * (0.35 + 0.65 * dark);
+    U.uWalker.value.set(lx, w.feet.y - 4, 70, 0.85 * w.alpha * f * w.lit * dark);
   }
 
   /* ---------- B: bats around the castle ---------- */
@@ -326,7 +323,7 @@ export function createLife(ctx) {
       tickGust(dt);
       tickShadow(dt, day);
     },
-    frame(t, day, bp) { frameWalker(t, day.d, bp, day.night); frameBats(t, day.d); },
+    frame(t, day, bp) { frameWalker(t, day.d, bp, day.night, day.pool); frameBats(t, day.d); },
     walkerInBoat() { return walkerInBoat; },
     frontAt,
     debug: {

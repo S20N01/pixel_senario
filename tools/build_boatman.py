@@ -84,16 +84,18 @@ def frame(f):
     ca = Canvas()
     hip_y = 50 + bob
 
-    # legs: foot offsets from the hip over the cycle (A and B half a cycle apart); a moving foot is lifted
-    A = (8, 4, -1, -7, -3, 4)
+    # legs: foot offsets from the hip over the cycle (A and B half a cycle apart); a moving foot is lifted.
+    # A planted foot moves back 22 px over frames 0-3, so he must travel 22 / 3 px per frame for it to stay put (life.js STEP).
+    A = (11, 4, -4, -11, -4, 4)
     lift_a = (0, 0, 0, 0, 3, 2)
     if walking:
         legs = [(A[(f + 3) % 6], lift_a[(f + 3) % 6], True), (A[f], lift_a[f], False)]   # back leg first
     else:
         legs = [(-2, 0, True), (2, 0, False)]
+    top = hip_y - 8 if walking else hip_y               # long strides hinge at a hip hidden under the coat, so the legs do not splay
     for off, lift, back in legs:
         ax, ay = 15 + off, 64 - lift
-        leg = mask_line([(15 + (0 if back else 1), hip_y), (ax, ay)], 4)
+        leg = mask_line([(15 + (0 if back else 1), top), (ax, ay)], 4)
         ca.part(leg, DARK if back else MID, None)
         boot = mask_poly([(ax - 2, ay - 1), (ax + 4, ay - 1), (ax + 5, ay + 2), (ax - 2, ay + 2)])
         ca.part(boot, BOOT, None, OUT)

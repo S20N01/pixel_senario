@@ -1,9 +1,10 @@
 // Three.js renderer for Lantern Cove: layered scene -> 1672x941 target -> bloom -> pixel-crisp composite.
 import { ART_W, ART_H, clampView, coverScale } from './view.js';
-import { sampleDay } from './daycycle.js';
+import { sampleDay, phaseAt } from './daycycle.js';
 import * as S from './shaders.js';
 import { createLife } from './life.js';
-import { boatAt } from './boatpath.js';
+import { boatAt, PUSH_OFF } from './boatpath.js';
+import { DOCKS, upstairsLit } from './schedule.js';
 
 const K = [0.85, 1.7, 3.0, 4.6, 6.8, 9.7, 14.0];            // parallax travel by depth
 function kOf(i) {
@@ -384,6 +385,7 @@ export async function createCove(canvas, { onProgress } = {}) {
 
   function setPhase(d) {
     day = sampleDay(d);
+    day.groups[0] *= upstairsLit(day.d);                            // dark while the boatman sleeps
     U.uMul.value.fromArray(day.mul); U.uAdd.value.fromArray(day.add); U.uSat.value = day.sat;
     U.uGroups.value.set(day.groups[0], day.groups[1], day.groups[2], day.groups[3]); U.uGroup5.value = day.groups[4];
     U.uPool.value = day.pool; U.uLampTint.value.fromArray(day.lampTint); U.uNight.value = day.night;
@@ -427,14 +429,14 @@ export async function createCove(canvas, { onProgress } = {}) {
 
   // Stateful motion: particles, birds, meteors. Everything that is a pure function of time lives in updateFrame.
   let torn = false, prevD = null;
-  const midnight = { t0: 0, left: [] };                              // four shooting stars when the clock strikes twelve
+  const midnight = { t0: 0, left: [] }, MIDNIGHT = phaseAt(0, 0);   // four shooting stars when the clock strikes twelve
   function tickMidnight() {
     if (prevD !== null) {
       const dd = Math.abs(day.d - prevD);
       const fwd = (a) => prevD < a && day.d >= a && Math.min(dd, 1 - dd) < 0.01;
-      if (fwd(0.52)) { midnight.t0 = t; midnight.left = [1.0, 4.2, 7.5, 10.5]; }
-      if (fwd(0.416)) rippleAt(1113, 840, 0.6);                // the boat bumps the pier
-      if (fwd(0.882)) { const p = boatAt(day.d); rippleAt(p.x, p.y + 22, 0.35); }   // and pushes off
+      if (fwd(MIDNIGHT)) { midnight.t0 = t; midnight.left = [1.0, 4.2, 7.5, 10.5]; }
+      if (fwd(DOCKS)) rippleAt(1113, 840, 0.6);                // the boat bumps the pier
+      if (fwd(PUSH_OFF)) { const p = boatAt(day.d); rippleAt(p.x, p.y + 22, 0.35); }   // and pushes off
     }
     prevD = day.d;
     if (midnight.left.length && meteorAge < 0 && t - midnight.t0 >= midnight.left[0]) {
