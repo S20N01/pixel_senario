@@ -41,7 +41,7 @@ export async function createCove(canvas, { onProgress } = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
-  } catch (err) { return null; }
+  } catch { return null; }
   renderer.setClearColor(0x2a2018, 1);
   const V2 = THREE.Vector2, V3 = THREE.Vector3, V4 = THREE.Vector4;
 
@@ -49,7 +49,7 @@ export async function createCove(canvas, { onProgress } = {}) {
   const [meta, spr] = await Promise.all([getJSON('assets/layers.json'), getJSON('assets/sprites.json')]);
   if (!meta || !spr) return null;
   const urls = new Set(['assets/lights.webp', 'assets/sky-open.webp', 'assets/flag.webp', 'assets/boat-layers.webp', 'assets/flower-mask.webp', 'assets/layer3-clean.webp', 'assets/boatman.webp', 'assets/birds.webp']);
-  const layerFile = (m) => (m.i === 0 ? 'assets/layer0-dynamic.webp' : 'assets/layer' + m.i + '.webp');
+  const layerFile = (m) => 'assets/' + m.file;
   meta.forEach((m) => { urls.add(layerFile(m)); if (m.mask) urls.add('assets/' + m.mask); });
   const total = urls.size;
   let loaded = 0;

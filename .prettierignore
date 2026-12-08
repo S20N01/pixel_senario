@@ -1,0 +1,8 @@
+# Not ours, or not text: left exactly as written.
+vendor/
+assets/
+art/
+docs/media/
+build/
+_site/
+package-lock.json

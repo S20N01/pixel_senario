@@ -74,6 +74,13 @@ These URL parameters help with screenshots and debugging:
 - `?story=lighthouse`: open a place
 - `?debug=1`: exposes `window.__cove`
 
+To check a change the way CI does (Node 22 or later; the tooling is dev-only):
+
+```bash
+npm ci
+npm run check   # lint, format check, tests, asset and link checks
+```
+
 ## How it is made
 
 The original painting, `art/source/scene.png`, is cut into seven depth plates: sky, mountains, castle island, sea, lighthouse cliff, cottage and foreground. Masks mark where wind and water move them. The renderer draws the plates into a 1672 × 941 target, one texel per pixel of the painting. It then adds bloom and light shafts and scales the result to the screen with a sharp pixel filter. One grading step recolours every plate for the time of day and lights the windows from a light map. Night is real darkness with real lamps, not a dimmed copy of the picture.
@@ -109,4 +116,9 @@ The original painting, `art/source/scene.png`, is cut into seven depth plates: s
 - `art/masters/`: the lossless PNG and JSON masters the tools write.
 - `docs/media/`: the previews, `lantern-cove.gif` (the whole cycle) and `the-way-home.gif` (the boat at the pier).
 - `docs/design/`, `docs/plans/`: design notes and the plans the work followed.
-- `tools/`: the asset pipeline and the preview recorder. See `tools/README.md`.
+- `tools/`: the asset pipeline, the preview recorder, the site checks and the deploy staging. See `tools/README.md`.
+- `test/`: `node:test` suites for the pure modules: the clock, the boatman's timetable, smooth motion, view maths
+  and hit testing.
+- `package.json`, `eslint.config.js`, `.prettierrc.json`: dev tooling only. The site has no runtime dependencies.
+- `.github/workflows/`: `ci.yml` runs `npm run check` on every push and pull request; `pages.yml` publishes the
+  site to GitHub Pages once CI passes on `main`.

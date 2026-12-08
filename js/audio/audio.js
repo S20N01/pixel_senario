@@ -1,6 +1,6 @@
 // Procedural medieval soundscape (WebAudio, no files): sea, wind, crickets, owl, gulls, castle bell,
 // a generative Karplus-Strong lute, and local colour for the focused story.
-// Contract used by main.js: { available, isOn(), enable(), disable(), update(day, focusId, dt), chime(i) }.
+// Contract used by main.js: { available, isOn(), enable(), disable(), update(day, focusId), chime(i) }.
 import { clamp, rint, rnd, smoothstep } from '../core/math.js';
 
 const AC = window.AudioContext || window.webkitAudioContext;
@@ -63,7 +63,7 @@ export function createSoundscape() {
     return made;
   }
   function dispose(src, nodes) {
-    src.onended = () => { for (const n of nodes) { try { n.disconnect(); } catch (e) { /* gone */ } } try { src.disconnect(); } catch (e) { /* gone */ } };
+    src.onended = () => { for (const n of nodes) { try { n.disconnect(); } catch { /* gone */ } } try { src.disconnect(); } catch { /* gone */ } };
   }
 
   function makeBuffers() {
@@ -242,7 +242,7 @@ export function createSoundscape() {
       o.connect(g); g.connect(out);
       o.start(t); o.stop(t + 0.008 + BELL_DECAY[i] + 0.05);
       nodes.push(g);
-      if (i === 0) longest = o; else o.onended = () => { try { o.disconnect(); } catch (e) { /* gone */ } };
+      if (i === 0) longest = o; else o.onended = () => { try { o.disconnect(); } catch { /* gone */ } };
     });
     dispose(longest, nodes);
     log('bell');
@@ -421,7 +421,7 @@ export function createSoundscape() {
           if (!ok && on) { on = false; clearInterval(timer); timer = 0; }
           return ok;
         });
-      } catch (err) {
+      } catch {
         on = false; clearInterval(timer); timer = 0;
         return Promise.resolve(false);
       }
@@ -440,7 +440,7 @@ export function createSoundscape() {
         ctx.suspend();
       }, 650);
     },
-    update(newDay, newFocus, dt) {
+    update(newDay, newFocus) {
       if (newDay) day = newDay;
       focusId = newFocus || null;
       if (!newDay) return;

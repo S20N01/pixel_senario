@@ -72,6 +72,19 @@ def bird_atlas(sprites):
     return atlas, at
 
 
+def site_layers():
+    """layers.json as the site reads it: every file it loads for a layer is named here, as shipped."""
+    layers = json.loads((ART_MASTERS / "layers.json").read_text())
+    for layer in layers:
+        # The sky's plate is the sunset-graded one (build_sunset_layers.py).
+        layer["file"] = "layer0-dynamic.webp" if layer["i"] == 0 else f"layer{layer['i']}.webp"
+        assert (ASSETS / layer["file"]).exists(), f"layers.json names a missing plate: {layer['file']}"
+        if "mask" in layer:  # the masters name their masks as PNG; the site loads the WebP
+            layer["mask"] = layer["mask"].removesuffix(".png") + ".webp"
+            assert (ASSETS / layer["mask"]).exists(), f"layers.json names a missing mask: {layer['mask']}"
+    return layers
+
+
 def main():
     ASSETS.mkdir(exist_ok=True)
     rows = []  # (shipped file, master bytes)
@@ -87,12 +100,7 @@ def main():
     atlas, at = bird_atlas(sprites)
     rows.append((save_lossless(atlas, "birds"), sum((ART_MASTERS / f"{b}.png").stat().st_size for b in BIRDS)))
     sprites["birdAtlas"] = at
-    layers = json.loads((ART_MASTERS / "layers.json").read_text())
-    for layer in layers:  # the masters name their masks as PNG; the site loads the WebP written above
-        if "mask" in layer:
-            layer["mask"] = layer["mask"].removesuffix(".png") + ".webp"
-            assert (ASSETS / layer["mask"]).exists(), f"layers.json names a missing mask: {layer['mask']}"
-    for name, data in (("sprites", sprites), ("layers", layers)):
+    for name, data in (("sprites", sprites), ("layers", site_layers())):
         out = ASSETS / f"{name}.json"
         out.write_text(json.dumps(data, separators=(",", ":")) + "\n")
         rows.append((out, (ART_MASTERS / f"{name}.json").stat().st_size))

@@ -130,7 +130,7 @@ function update(rdt, adt) {
     animT += adt;
     if (!ui.scrubbing) phase = (phase + adt / CYCLE_SECONDS) % 1;
   }
-  audio.update(cove.getDay(), focusId, adt);
+  audio.update(cove.getDay(), focusId);
 }
 
 function setPlaying(b) {
@@ -312,7 +312,7 @@ coveEl.addEventListener('pointerdown', (e) => {
   if (inChrome(e) || (e.pointerType === 'mouse' && e.button !== 0)) return;
   stopWander();
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  try { coveEl.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+  try { coveEl.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
   vel.x = vel.y = 0;
   if (ptrs.size === 1) {
     gesture = { x0: e.clientX, y0: e.clientY, t0: e.timeStamp, lastX: e.clientX, lastY: e.clientY, lastT: e.timeStamp, moved: false, pinched: false, type: e.pointerType };
@@ -363,7 +363,7 @@ coveEl.addEventListener('pointermove', (e) => {
 
 function endPointer(e) {
   if (!ptrs.delete(e.pointerId)) return;
-  try { coveEl.releasePointerCapture(e.pointerId); } catch (err) { /* already released */ }
+  try { coveEl.releasePointerCapture(e.pointerId); } catch { /* already released */ }
   if (ptrs.size > 0 || !gesture) return;
   const g = gesture;
   gesture = null; pinch = null;
@@ -458,7 +458,7 @@ async function boot() {
     cove.setSize(W(), H());
     cove.setView(view);
     cove.setPhase(phase);
-    for (let left = animT, s = 0; left > 1e-6; left -= s) { s = Math.min(0.1, left); cove.tick(s); }
+    for (let left = animT; left > 1e-6; ) { const s = Math.min(0.1, left); cove.tick(s); left -= s; }
     cove.render();
     updateHud();
     requestAnimationFrame(() => ui.markReady());

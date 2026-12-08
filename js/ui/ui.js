@@ -43,10 +43,10 @@ export function createUI(root, hooks, { reduced = false } = {}) {
   if (!document.fullscreenEnabled) el.full.hidden = true;
 
   // Phones held upright see a 'rotate your phone' notice (pure CSS); this lets the visitor stay in portrait for the session.
-  try { if (sessionStorage.getItem('cove-portrait-ok')) root.classList.add('portrait-ok'); } catch (e) { /* storage blocked */ }
+  try { if (sessionStorage.getItem('cove-portrait-ok')) root.classList.add('portrait-ok'); } catch { /* storage blocked */ }
   $('rotate-skip').addEventListener('click', () => {
     root.classList.add('portrait-ok');
-    try { sessionStorage.setItem('cove-portrait-ok', '1'); } catch (e) { /* storage blocked */ }
+    try { sessionStorage.setItem('cove-portrait-ok', '1'); } catch { /* storage blocked */ }
   });
 
   /* ---- buttons ---- */

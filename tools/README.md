@@ -1,8 +1,8 @@
 # Tools
 
-Python scripts that make the art the site loads, and the recorder that makes the previews. None of them run on the
-site. Each one resolves its paths from the repo root (`paths.py`), so it runs from any folder, and its docstring
-says what it reads and writes.
+Python scripts that make the art the site loads, the recorder that makes the previews, and Node scripts that check and
+stage the site. None of them run on the site. Each one resolves its paths from the repo root (`paths.py`), so it runs
+from any folder, and its docstring says what it reads and writes.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt
@@ -62,3 +62,16 @@ It serves the site on `127.0.0.1:8770` and opens it in your browser. Only the pa
 - `previews/recorder.js`, which drives the scene through its `?debug` hooks and posts each frame back.
 
 Keep the tab in front until it says it is done. GIFs are encoded with ffmpeg (5.1 or later).
+
+## Checks and deploy
+
+Node scripts that use only Node's built-in modules. `npm run check` runs the two checks after lint, the format check
+and the tests; CI runs the same on every push.
+
+- `check_assets.mjs`: every asset the site or a README names exists, every file in `assets/` is used, and a first
+  visit stays under 2 MB.
+- `check_links.mjs`: imports resolve, every module in `js/` is reached from `main.js`, `index.html`'s links exist
+  and its preload list matches the module graph, and Markdown links resolve.
+- `stage_site.mjs` (`npm run stage`): copies the served files to `_site/` for GitHub Pages, under a folder named by
+  a hash of their contents, so a new deploy never mixes with files cached from the last one.
+- `site.mjs`: what the site is (the served files), shared by the three.

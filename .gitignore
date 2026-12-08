@@ -4,8 +4,9 @@ node_modules/
 __pycache__/
 *.pyc
 
-# scratch output of tools/ (see tools/README.md)
+# scratch output of tools/ (see tools/README.md), and the staged site (npm run stage)
 build/
+_site/
 
 # editors and operating systems
 .DS_Store
