@@ -70,6 +70,7 @@ export async function createCove(canvas, { onProgress } = {}) {
     'assets/lights.webp',
     'assets/sky-open.webp',
     'assets/flag.webp',
+    'assets/smoke.webp',
     'assets/boat-layers.webp',
     'assets/flower-mask.webp',
     'assets/layer3-clean.webp',
@@ -138,7 +139,6 @@ export async function createCove(canvas, { onProgress } = {}) {
     uMoonPath: { value: new V3() },
     uMoonCol: { value: new V3(0.56, 0.62, 0.76) },
     uRipples: { value: ripples },
-    uSmoke: { value: 1 },
     uFogTint: { value: new V3(0.95, 0.92, 0.88) },
     uFogA: { value: 1 },
     uFlies: { value: 0.15 },
@@ -146,6 +146,7 @@ export async function createCove(canvas, { onProgress } = {}) {
     uShadow: { value: new V4(0, 0, 0, 0) },
     uGustFront: { value: new V2(-9999, 0) },
     uFlagGust: { value: 0 },
+    uSmokeGust: { value: 0 },
     uHaze: { value: new V4(0, 0, 0, 0) },
     uMoonPos: { value: new V3() },
     uBoatLamp: { value: new V3() },
@@ -186,7 +187,8 @@ export async function createCove(canvas, { onProgress } = {}) {
   }
 
   /* ---------- layers ---------- */
-  let cottage = null;
+  let cottage = null,
+    mountains = null;
   meta.forEach((m) => {
     const map = tex(layerFile(m));
     if (!map) return;
@@ -210,6 +212,7 @@ export async function createCove(canvas, { onProgress } = {}) {
     });
     par(plane(m.w, m.h, LAYER_ORDER[m.i], mat), m.x + m.w / 2, -(m.y + m.h / 2), m.i);
     if (m.i === 5) cottage = { m, mat };
+    if (m.i === 1) mountains = { m, map };
   });
   if (cottage) {
     // same plate, same uniforms, clipped to the posts and drawn above the boatman
@@ -332,6 +335,19 @@ export async function createCove(canvas, { onProgress } = {}) {
     fmesh.frustumCulled = false;
     scene.add(fmesh);
     par(fmesh, fb[0], -(fb[1] + fb[3] / 2), 4);
+  }
+
+  /* ---------- chimney smoke: the painted plume, pinned at the chimney and moved by the air like the flag ---------- */
+  if (spr.smoke && mountains && images['assets/smoke.webp']) {
+    const sb = spr.smoke,
+      mm = mountains.m;
+    const sm = shader(S.SMOKE_FRAG, {
+      map: { value: tex('assets/smoke.webp') },
+      tMtn: { value: mountains.map },
+      uBox: { value: new V4(sb[0], sb[1], sb[2], sb[3]) },
+      uMtn: { value: new V4(mm.x, mm.y, mm.w, mm.h) },
+    });
+    par(plane(sb[2], sb[3], 21, sm), sb[0] + sb[2] / 2, -(sb[1] + sb[3] / 2), 1); // just above the plate it was painted on
   }
 
   /* ---------- boat: sails between mooring and pier, rocks on the swell; its lantern rides along ---------- */
@@ -461,7 +477,7 @@ export async function createCove(canvas, { onProgress } = {}) {
     boatmanTex,
   });
 
-  /* ---------- points: fireflies, smoke, leaves ---------- */
+  /* ---------- points: fireflies, leaves ---------- */
   function points(n, frag, blending, order, k) {
     const g = new THREE.BufferGeometry();
     const pos = new Float32Array(n * 3),
@@ -523,16 +539,6 @@ export async function createCove(canvas, { onProgress } = {}) {
     flies.col[f * 3 + 2] = 0.5;
   }
   ['aSize', 'aAlpha', 'aPhase', 'aColor'].forEach(flies.flag);
-
-  const SMOKE_LIFE = 4;
-  const smoke = points(8, S.SMOKE_FRAG, THREE.NormalBlending, 61, 5);
-  for (let s = 0; s < smoke.n; s++) {
-    smoke.items.push({ t: (s * SMOKE_LIFE) / smoke.n, ox: rnd(-2, 2), dx: 0 });
-    smoke.col[s * 3] = 0.96;
-    smoke.col[s * 3 + 1] = 0.94;
-    smoke.col[s * 3 + 2] = 0.91;
-  }
-  smoke.flag('aColor');
 
   function newLeaf(first) {
     const l = {
@@ -825,25 +831,6 @@ export async function createCove(canvas, { onProgress } = {}) {
       flies.pos[i * 3 + 1] = -(it.ay + Math.cos(t * it.sy + it.ph) * it.ry);
     }
     flies.flag('position');
-
-    for (let s = 0; s < smoke.n; s++) {
-      const sm = smoke.items[s];
-      sm.t += dt;
-      if (sm.t > SMOKE_LIFE) {
-        sm.t -= SMOKE_LIFE;
-        sm.ox = rnd(-2, 2);
-        sm.dx = 0;
-      }
-      sm.dx += 26 * life.frontAt(305) * dt; // a gust pushes the smoke downwind
-      const k = sm.t / SMOKE_LIFE;
-      smoke.pos[s * 3] = 305 + sm.ox + sm.dx - 3 * sm.t + Math.sin(sm.t * 1.3) * 2;
-      smoke.pos[s * 3 + 1] = -(290 - 14 * sm.t);
-      smoke.size[s] = 6 + 12 * k;
-      smoke.alpha[s] = 0.28 * Math.sin(Math.PI * k);
-    }
-    smoke.flag('position');
-    smoke.flag('aSize');
-    smoke.flag('aAlpha');
 
     const wind = 0.8 + 0.5 * Math.sin(t * 0.5) + 0.3 * Math.sin(t * 1.3 + 2);
     const crown = life.frontAt(325); // the front tears leaves off the oak as it passes

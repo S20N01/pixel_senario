@@ -21,13 +21,14 @@ art/masters/   lossless PNG plates, masks and sprites
 assets/        the WebP files and JSON the site loads
 ```
 
-| Script                   | Reads                                                          | Writes to `art/masters/`                                         | Needs        |
-| ------------------------ | -------------------------------------------------------------- | ---------------------------------------------------------------- | ------------ |
-| `build_sunset_layers.py` | `scene.png`, `layer0.png`, `layer3.png`                        | `layer0-dynamic.png`, `layer3-clean.png`                         | numpy, scipy |
-| `build_boat_layers.py`   | `layer3-painted.png`, `boat.png`, `boatpatch.png`, `mask3.png` | `layer3.png`, `boat-layers.png`, `mask3.png`, `layer3-clean.png` | numpy, scipy |
-| `build_night_maps.py`    | `scene.png`, `layer0-dynamic.png`                              | `lights.png`, `sky-open.png`                                     | numpy, scipy |
-| `build_boatman.py`       | (drawn in code)                                                | `boatman.png`                                                    | numpy        |
-| `build_flower_mask.py`   | (drawn in code)                                                | `flower-mask.png`                                                |              |
+| Script                    | Reads                                                          | Writes to `art/masters/`                                                  | Needs        |
+| ------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------ |
+| `build_sunset_layers.py`  | `scene.png`, `layer0.png`, `layer3.png`                        | `layer0-dynamic.png`, `layer3-clean.png`                                  | numpy, scipy |
+| `build_boat_layers.py`    | `layer3-painted.png`, `boat.png`, `boatpatch.png`, `mask3.png` | `layer3.png`, `boat-layers.png`, `mask3.png`, `layer3-clean.png`          | numpy, scipy |
+| `build_mountain_layer.py` | `layer1-painted.png`                                           | `layer1.png` (the chimney smoke painted out), `smoke.png`, `sprites.json` | numpy, scipy |
+| `build_night_maps.py`     | `scene.png`, `layer0-dynamic.png`                              | `lights.png`, `sky-open.png`                                              | numpy, scipy |
+| `build_boatman.py`        | (drawn in code)                                                | `boatman.png`                                                             | numpy        |
+| `build_flower_mask.py`    | (drawn in code)                                                | `flower-mask.png`                                                         |              |
 
 Run them in that order after changing a source, then `optimize_assets.py`. It writes `assets/`: colour plates as
 lossy WebP with exact alpha, and data maps and sprites as lossless WebP, each checked pixel for pixel against its

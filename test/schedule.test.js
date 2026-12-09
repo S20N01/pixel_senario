@@ -20,8 +20,8 @@ test('the evening runs from docking to bed, and the morning boards on time', () 
   assert.ok(Math.abs(MORN[2] - ABOARD) < 1e-12, 'MORN[2] is when he steps aboard');
 });
 
-test('he walks at about 44 art px/s, inside the 35 to 55 his steps are drawn for', () => {
-  assert.equal(Math.round(PACE), 44);
+test('he walks at about 40 art px/s, inside the 35 to 55 his steps are drawn for', () => {
+  assert.equal(Math.round(PACE), 40);
   assert.ok(PACE > 35 && PACE < 55);
 });
 

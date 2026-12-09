@@ -50,19 +50,12 @@ export const LAYER_FRAG = `
 uniform sampler2D map; uniform sampler2D mask; uniform float hasMask; uniform sampler2D flowerMask; uniform float hasFlowerMask;
 uniform sampler2D cleanMap; uniform float hasClean; uniform vec2 size; uniform vec2 origin; uniform float kind;
 uniform float uGust; uniform sampler2D tSkyOpen; uniform float uStars; uniform float uSkyTop; uniform vec3 uSkyHz;
-uniform vec4 uMeteor; uniform float uRefl; uniform vec3 uMoonPath; uniform vec3 uMoonCol; uniform vec4 uRipples[6]; uniform float uSmoke;
+uniform vec4 uMeteor; uniform float uRefl; uniform vec3 uMoonPath; uniform vec3 uMoonCol; uniform vec4 uRipples[6];
 uniform float uDepth; uniform vec3 uMoonPos; uniform vec3 uBoatLamp; uniform float uMilky; uniform vec2 uGustFront;
 uniform vec4 uClip[5]; uniform float hasClip;      // hasClip: draw only inside these art-px rects (x, y, w, h), as a copy over the sprites
 varying vec2 vUv;
 ${NOISE}
 ${GRADE}
-float plumeMask(vec2 w){               // painted chimney smoke: mouth (305,292) drifting up-left to (255,130)
-  float t = clamp((292.0 - w.y) / 162.0, 0.0, 1.0);
-  float cx = mix(305.0, 255.0, t), r = mix(10.0, 52.0, t);
-  float across = 1.0 - smoothstep(r * 0.55, r, abs(w.x - cx));
-  float vert = (1.0 - smoothstep(284.0, 296.0, w.y)) * smoothstep(128.0, 150.0, w.y);
-  return across * vert;
-}
 float starField(vec2 w){
   float s = 0.0;
   vec2 cell = floor(w / 4.0); float h = hh(cell);
@@ -166,14 +159,6 @@ void main(){
     }
   } else if (kind > 2.5) {
     d.x = (sin(uTime * 0.25 + px.x * 0.004 + px.y * 0.02) * 4.0 + sin(uTime * 0.11 + px.y * 0.01) * 2.0) * wm;
-  }
-  if (kind < 1.5 || kind > 2.5) {
-    float pm = uSmoke * plumeMask(w);
-    if (pm > 0.001) {
-      pm *= smoothstep(0.50, 0.68, dot(texture2D(map, vUv).rgb, vec3(0.299, 0.587, 0.114)));
-      vec2 q = vec2(w.x * 0.045, w.y * 0.045 + uTime * 0.55);
-      d += (vec2(fbm(q), fbm(q + vec2(5.2, 1.3))) - 0.5) * 9.0 * pm;
-    }
   }
   vec2 uv = vUv + vec2(d.x, -d.y) / size;
   vec4 c = texture2D(map, uv);
@@ -373,14 +358,30 @@ void main(){
 }
 `;
 
+// The chimney smoke, lifted off the mountains plate (tools/build_mountain_layer.py) and drawn back over it.
+// uBox = its art-px box (x, y, w, h). k runs from 0 at the chimney mouth (art y 292) up the column. Like the flag at its
+// pole, the mouth stays put while waves climb the column and a gust leans it downwind; it also eases to still where
+// the smoke meets the mountains plate's top edge (uMtn = the plate's box, tMtn its texture), so no seam opens there.
+// Inside the column the paint drifts upward: the texture is nudged by noise that climbs with time.
 export const SMOKE_FRAG = `
-varying float vAlpha; varying vec3 vColor;
+uniform sampler2D map; uniform sampler2D tMtn; uniform vec4 uBox; uniform vec4 uMtn; uniform float uSmokeGust;
+varying vec2 vUv;
+${NOISE}
 ${GRADE}
+float mtnA(vec2 w){ return texture2D(tMtn, vec2((w.x - uMtn.x) / uMtn.z, 1.0 - (w.y - uMtn.y) / uMtn.w)).a; }
 void main(){
-  vec2 g = (floor(gl_PointCoord * 6.0) + 0.5) / 6.0;
-  float a = 1.0 - smoothstep(0.35, 1.0, length(g - 0.5) * 2.0);
-  a = floor(a * 3.0 + 0.5) / 3.0;
-  gl_FragColor = vec4(gradeSimple(vColor), a * vAlpha);
+  vec2 px = vec2(vUv.x, 1.0 - vUv.y) * uBox.zw;            // sprite px, y down
+  vec2 w = uBox.xy + px;
+  float k = max(292.0 - w.y, 0.0) / 100.0;
+  float pin = mtnA(w - vec2(0.0, 5.0)) * mtnA(w - vec2(0.0, 11.0)) * mtnA(w - vec2(-4.0, 17.0));
+  float amp = k * k * smoothstep(0.0, 1.0, pin);
+  float sway = sin(uTime * 0.8 - k * 4.2) * 6.5 + sin(uTime * 0.47 - k * 2.3 + 1.3) * 4.5 + uSmokeGust * 18.0 * k;
+  vec2 q = vec2(px.x * 0.07, px.y * 0.055 + uTime * 0.32);
+  vec2 flow = (vec2(fbm(q), fbm(q + vec2(5.2, 1.3))) - 0.5) * vec2(9.0, 7.0) * smoothstep(0.0, 0.3, k) * smoothstep(0.0, 1.0, pin);
+  vec2 d = vec2(sway, sin(uTime * 0.55 - k * 3.0) * 1.4) * amp + flow;
+  vec4 c = texture2D(map, vUv - vec2(d.x, -d.y) / uBox.zw);
+  vec3 g = mix(gradeSimple(c.rgb), uHaze.rgb, uHaze.a);   // hazed like the mountains it was painted on
+  gl_FragColor = vec4(g, c.a);
 }
 `;
 

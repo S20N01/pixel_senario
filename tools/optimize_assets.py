@@ -19,7 +19,7 @@ PLATE_QUALITY = 90
 POSTER_QUALITY = 82
 GUTTER = 2  # transparent px around each bird, so linear filtering never samples a neighbour
 
-PLATES = ["layer0-dynamic", "layer1", "layer2", "layer3", "layer3-clean", "layer4", "layer5", "layer6", "boat-layers"]
+PLATES = ["layer0-dynamic", "layer1", "layer2", "layer3", "layer3-clean", "layer4", "layer5", "layer6", "boat-layers", "smoke"]
 DATA = ["mask0", "mask2", "mask3", "mask4", "mask6", "flower-mask", "sky-open", "lights"]
 SPRITES = ["boatman", "flag"]
 BIRDS = [f"bird{i}" for i in range(7)]

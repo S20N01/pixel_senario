@@ -8,7 +8,7 @@ export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The served files and folders. Everything else in the repo is tooling, art sources or docs. */
 export const SERVED = ['index.html', 'css', 'js', 'assets', 'vendor'];
 
-const SKIP = new Set(['.git', 'node_modules', 'build', '_site']);
+const SKIP = new Set(['.git', '.venv', 'node_modules', 'build', '_site']);
 const toPosix = (p) => p.split(path.sep).join('/');
 
 /** Every file under the given repo-relative paths, as sorted repo-relative paths with forward slashes. */

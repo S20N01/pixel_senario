@@ -13,17 +13,16 @@ const steps = (t, secs) => secs.reduce((ts, s) => ts.concat(ts[ts.length - 1] + 
 
 // His way between the cottage door and the end of the pier, in art px.
 export const WALK_PATH = [
-  [322, 648],
-  [330, 672],
-  [360, 700],
-  [405, 728],
-  [455, 756],
-  [510, 786],
-  [565, 812],
-  [625, 832],
-  [700, 840],
-  [790, 836],
-  [860, 830],
+  [425, 640], // the doorstep
+  [438, 655],
+  [448, 676], // the landing
+  [456, 700],
+  [476, 724], // a little right, then straight down the stone steps
+  [612, 818], // the slabs along the water
+  [650, 842],
+  [720, 854],
+  [790, 850],
+  [860, 832], // the pier
   [1000, 828],
   [1074, 826],
 ];
@@ -33,7 +32,7 @@ export function polyLen(pts) {
   return n;
 }
 
-// He walks at the pace that takes him from the door at OUT onto the boat at ABOARD (about 44 art px/s), and home at the same pace.
+// He walks at the pace that takes him from the door at OUT onto the boat at ABOARD (about 40 art px/s), and home at the same pace.
 // Under about 35 or over about 55 art px/s his steps (tools/build_boatman.py) start to look slow or hurried.
 const HOP = 0.945; // seconds to step between the pier and the bow
 const WALK = (ABOARD - sec(HOP) - OUT) * CYCLE_SECONDS;

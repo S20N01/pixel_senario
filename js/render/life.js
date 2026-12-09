@@ -197,7 +197,7 @@ export function createLife(ctx) {
   const lamp = glowMesh(48, 0, 0xffc070, 66);
   lamp.part = par(lamp.mesh, 0, 0, 5);
   const spill = glowMesh(60, 0, 0xffb060, 62);
-  spill.part = par(spill.mesh, 322, -610, 5);
+  spill.part = par(spill.mesh, 424, -610, 5);
 
   // Lantern pendulum, pivot at the hand (the rod's pivot sits L above the lantern ring's rest point).
   const G = 340,
@@ -430,6 +430,7 @@ export function createLife(ctx) {
     }
     U.uGustFront.value.set(gust.active ? gust.fx : -9999, gust.active ? gust.strength : 0);
     U.uFlagGust.value = frontAt(688);
+    U.uSmokeGust.value = frontAt(305);
   }
 
   /* ---------- F: silhouettes in the windows ---------- */

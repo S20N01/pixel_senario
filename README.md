@@ -51,6 +51,7 @@ The scene loops through golden hour, sunset, dusk, night, before dawn, dawn and 
 - **Nature.**
   - Gusts of wind sweep across the cove from left to right: trees bend, leaves tear loose, the flag snaps, the chimney
     smoke leans and a dark ripple runs over the sea.
+  - The painted smoke from the cottage chimney sways and streams upward, pinned at the chimney like the flag at its pole.
   - Fish leap and splash. Their ripples, like the ones you make, travel across the water and rock the boat.
   - Bats circle the castle at night, birds cross the sky by day, and fireflies drift.
 - **Sound** (off until you turn it on).
@@ -116,7 +117,7 @@ is not linear: the evening and the night take most of the 3½ minutes, and the d
 ### The boatman's schedule
 
 `js/world/schedule.js` holds four clock times: he casts off at 7:40 PM, ties up at 8:00 PM, comes out at 4:10 AM and
-steps aboard at 5:30 AM. Everything else follows from how long each move takes. His walking pace, about 44 art px/s,
+steps aboard at 5:30 AM. Everything else follows from how long each move takes. His walking pace, about 40 art px/s,
 is the one that gets him from his door to the boat on time. The boat's path (`boatpath.js`) and his walk
 (`render/life.js`) read the same timetable, so they cannot drift apart, and the upstairs light is timed from when he
 gets home and when he comes out. The tests in `test/` pin all of it.
